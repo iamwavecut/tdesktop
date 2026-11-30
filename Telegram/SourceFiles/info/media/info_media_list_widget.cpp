@@ -7,7 +7,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_list_widget.h"
 
+#include "base/platform/base_platform_info.h"
+#include "base/call_delayed.h"
+#include "base/weak_ptr.h"
+#include "boxes/delete_messages_box.h"
+#include "boxes/peer_list_controllers.h"
 #include "boxes/share_box.h"
+#include "boxes/sticker_set_box.h"
+#include "core/application.h"
+#include "core/click_handler_types.h"
+#include "core/file_utilities.h"
 
 #include "forkgram/uri_menu.h"
 

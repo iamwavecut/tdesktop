@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/admin_log/history_admin_log_inner.h"
 
+#include "api/api_attached_stickers.h"
+#include "api/api_chat_participants.h"
+#include "api/api_report.h"
+#include "apiwrap.h"
 #include "boxes/share_box.h"
 
 #include "history/view/history_view_context_menu_fork.h"

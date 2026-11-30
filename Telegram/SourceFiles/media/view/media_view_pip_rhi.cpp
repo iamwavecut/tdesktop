@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/view/media_view_pip_rhi.h"
 
+#include "base/platform/base_platform_info.h"
+#include "media/streaming/media_streaming_common.h"
+
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0) && !defined DESKTOP_APP_DISABLE_PRIVATE_QT_API
 
 #include "base/debug_log.h"

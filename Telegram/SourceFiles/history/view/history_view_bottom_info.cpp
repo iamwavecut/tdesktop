@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_bottom_info.h"
+
+#include "ui/chat/message_bubble.h"
 #include "forkgram/local_message_state.h"
 #include "storage/storage_account.h"
 

@@ -7,6 +7,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_inner_widget.h"
 
+#include "base/options.h"
+#include "base/qt/qt_common_adapters.h"
+#include "base/unixtime.h"
+#include "boxes/peer_list_box.h"
+
+#include "api/api_chat_filters.h"
+#include "apiwrap.h"
+#include "base/platform/base_platform_info.h"
+#include "base/call_delayed.h"
+#include "boxes/filters/edit_filter_box.h"
+#include "boxes/peers/edit_forum_topic_box.h"
+#include "boxes/contacts_box.h"
+#include "boxes/delete_messages_box.h"
 #include "boxes/share_box.h"
 
 #include "dialogs/dialogs_three_state_icon.h"

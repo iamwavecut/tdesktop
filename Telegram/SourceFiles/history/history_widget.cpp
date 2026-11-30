@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_widget.h"
 
+#include "api/api_sending.h"
+#include "main/session/send_as_peers.h"
+
 #include "history/history_widget_extract_media_fork.h"
 
 #include "base/random.h"
