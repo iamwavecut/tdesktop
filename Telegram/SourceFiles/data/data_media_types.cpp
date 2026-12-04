@@ -1684,7 +1684,6 @@ MediaContact::MediaContact(
 	.lastName = lastName,
 	.phoneNumber = phoneNumber,
 	.vcard = vcard,
-	.vcardItems = SharedContact::ParseVcard(vcard),
 }) {
 	parent->history()->owner().registerContactItem(userId, parent);
 }

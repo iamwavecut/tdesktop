@@ -2293,7 +2293,8 @@ void OverlayWidget::refreshPollVotersWidgetGeometry() {
 }
 
 void OverlayWidget::fillContextMenuActions(
-		const Ui::Menu::MenuCallback &addAction) {
+		const Ui::Menu::MenuCallback &addAction,
+		std::optional<QPoint> position) {
 	const auto addMessageShare = [&] {
 		if (CanShareMessage(_message)) {
 			if (const auto window = findWindow()) {

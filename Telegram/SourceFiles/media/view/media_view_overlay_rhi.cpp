@@ -532,10 +532,22 @@ void OverlayWidget::RendererRhi::render(
 		QRhi *rhi,
 		QRhiRenderTarget *rt,
 		QRhiCommandBuffer *cb) {
+	if (!rhi || rhi->isDeviceLost() || !rt || !cb) {
+		return;
+	}
+	const auto clear = [&] {
+		cb->beginPass(rt, QColor(0, 0, 0, 0), { 1.0f, 0 });
+		cb->endPass();
+	};
 	if (!_initialized) {
 		clear();
 		return;
 	}
+	const auto guard = gsl::finally([&] {
+		if (!_initialized && _rub) {
+			base::take(_rub)->release();
+		}
+	});
 	if (_owner->_hideWorkaround) {
 		clear();
 		return;

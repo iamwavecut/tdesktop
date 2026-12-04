@@ -86,8 +86,6 @@ struct SharedContact final {
 
 	using VcardItems = std::vector<VcardItem>;
 	static VcardItems ParseVcard(const QString &);
-
-	QString vcard;
 };
 
 struct Call {
