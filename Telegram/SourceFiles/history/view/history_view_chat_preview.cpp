@@ -69,7 +69,6 @@ class Item final
 public:
 	Item(not_null<Ui::Menu::Menu*> parent, not_null<Data::Thread*> thread, std::shared_ptr<Ui::Show> show);
 
-	[[nodiscard]] not_null<QAction*> action() const override;
 	[[nodiscard]] bool isEnabled() const override;
 
 	[[nodiscard]] rpl::producer<ChatPreviewAction> actions() {
@@ -326,10 +325,6 @@ Item::Item(not_null<Ui::Menu::Menu*> parent, not_null<Data::Thread*> thread, std
 	setupMarkRead();
 	setupBackground();
 	setupHistory();
-}
-
-not_null<QAction*> Item::action() const {
-	return _dummyAction;
 }
 
 bool Item::isEnabled() const {

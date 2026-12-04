@@ -533,11 +533,11 @@ void OverlayWidget::RendererRhi::render(
 		QRhiRenderTarget *rt,
 		QRhiCommandBuffer *cb) {
 	if (!_initialized) {
+		clear();
 		return;
 	}
 	if (_owner->_hideWorkaround) {
-		cb->beginPass(rt, QColor(0, 0, 0, 0), { 1.0f, 0 });
-		cb->endPass();
+		clear();
 		return;
 	}
 	_rhi = rhi;
@@ -567,6 +567,7 @@ void OverlayWidget::RendererRhi::render(
 
 	_owner->paint(this);
 	if (!_initialized) {
+		clear();
 		return;
 	}
 
@@ -579,6 +580,7 @@ void OverlayWidget::RendererRhi::render(
 		blackImage.fill(Qt::black);
 		auto *blackTex = acquirePoolTexture(QSize(1, 1));
 		if (!blackTex) {
+			clear();
 			return;
 		}
 		_rub->uploadTexture(
