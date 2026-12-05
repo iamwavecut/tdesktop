@@ -1561,7 +1561,7 @@ void Pip::paintProgressBar(
 		int radius,
 		float64 active) const {
 	const auto done = int(base::SafeRound(rect.width() * progress));
-	PainterHighQualityEnabler hq(p);
+	auto hq = PainterHighQualityEnabler(p);
 	p.setPen(Qt::NoPen);
 	if (done > 0) {
 		p.setBrush(anim::brush(
@@ -1849,7 +1849,7 @@ void Pip::paintRadialLoadingContent(
 	p.setPen(Qt::NoPen);
 	p.setBrush(st::radialBg);
 	{
-		PainterHighQualityEnabler hq(p);
+		auto hq = PainterHighQualityEnabler(p);
 		p.drawEllipse(inner);
 	}
 	p.setOpacity(1.);
