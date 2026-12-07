@@ -17,7 +17,7 @@ It captures the packaged macOS path that was proven locally on:
 - Homebrew `qtimageformats` 6.11.0
 - Homebrew `openssl@3` 3.6.2
 - Homebrew `ffmpeg` 8.1_1
-- Homebrew `opus` 1.6.1
+- Opus 1.6.1 with DRED in the local prefix
 - Homebrew `libvpx` 1.16.0
 - Homebrew `minizip` 1.3.2_1
 - Homebrew `openal-soft` 1.25.1
@@ -71,7 +71,12 @@ Use a local prefix inside the repo for the Telegram-specific libraries:
 export PREFIX="$PWD/out/macos-local/prefix"
 export BUILD_ROOT="$PWD/out/macos-local/build"
 mkdir -p "$PREFIX" "$BUILD_ROOT"
+Telegram/build/mac_prepare_opus.sh
 ```
+
+Run the Opus helper before configuring WebRTC or Forkgram. WebRTC M159
+sets the DRED duration during encoder creation, including when it sets the
+duration to zero. The Homebrew Opus 1.6.1 bottle rejects that request.
 
 ## rnnoise
 
@@ -125,7 +130,7 @@ Build the pinned `tg_owt` checkout and install it into the same prefix:
 
 ```bash
 git clone https://github.com/desktop-app/tg_owt.git /tmp/tdesktop-macos-deps/tg_owt
-git -C /tmp/tdesktop-macos-deps/tg_owt checkout 89df288dd6ba5b2ec95b3c5eaf1e7e0c3a870fc4
+git -C /tmp/tdesktop-macos-deps/tg_owt checkout a9aea5d1b0bb02a9646941906d671186e9b8bace
 git -C /tmp/tdesktop-macos-deps/tg_owt submodule update --init --recursive
 
 env PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:/opt/homebrew/lib/pkgconfig:/opt/homebrew/share/pkgconfig" \
@@ -224,6 +229,7 @@ env \
   -DCMAKE_PREFIX_PATH="$PREFIX;/opt/homebrew/opt/qt;/opt/homebrew;/opt/homebrew/opt/openssl@3;/opt/homebrew/opt/openal-soft" \
   -Dtde2e_DIR="$PREFIX/lib/cmake/tde2e" \
   -Dtg_owt_DIR="$PREFIX/lib/cmake/tg_owt" \
+  -DOpus_DIR="$PREFIX/lib/cmake/Opus" \
   -DCMAKE_C_FLAGS="-I/opt/homebrew/opt/minizip/include/minizip" \
   -DCMAKE_CXX_FLAGS="-I/opt/homebrew/opt/minizip/include/minizip" \
   -DCMAKE_OBJC_FLAGS="-I/opt/homebrew/opt/minizip/include/minizip" \
@@ -310,7 +316,7 @@ macdeployqt out/Release/Forkgram.app \
   -libpath=/opt/homebrew/opt/ffmpeg/lib \
   -libpath=/opt/homebrew/opt/minizip/lib \
   -libpath=/opt/homebrew/opt/boost/lib \
-  -libpath=/opt/homebrew/opt/opus/lib \
+  -libpath="$PREFIX/lib" \
   -libpath=/opt/homebrew/opt/openh264/lib \
   -libpath=/opt/homebrew/opt/libvpx/lib \
   -libpath=/opt/homebrew/opt/jpeg-turbo/lib
@@ -325,6 +331,18 @@ Notes:
 - by default it ad-hoc signs the bundle
 
 After a good deploy, make sure `out/Release/Forkgram.app/Contents/PlugIns/imageformats/libqwebp.dylib` exists. If it does not, `qtimageformats` is missing locally or `macdeployqt` did not see it.
+
+FFmpeg also links to Opus. After `macdeployqt`, copy the local Opus into
+the bundle and keep the install ID used by Forkgram and FFmpeg.
+
+```bash
+opus_bundle=out/Release/Forkgram.app/Contents/Frameworks/libopus.0.dylib
+install -m 755 "$PREFIX/lib/libopus.0.dylib" "$opus_bundle"
+install_name_tool -id @executable_path/../Frameworks/libopus.0.dylib "$opus_bundle"
+```
+
+Check that Forkgram and the bundled `libavcodec` both resolve Opus to
+`Contents/Frameworks/libopus.0.dylib` before final signing.
 
 If you later replace only `Contents/MacOS/Forkgram` inside an already deployed app in `/Applications`, do not rewrite Qt framework dependencies to a bare basename like `@executable_path/../Frameworks/QtNetwork`. That breaks dyld lookup. Qt frameworks must keep the framework path, for example:
 
