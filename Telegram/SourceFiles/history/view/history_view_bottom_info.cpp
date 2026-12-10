@@ -383,7 +383,7 @@ void AppendDiffFragment(
 }
 
 void PaintRevisionDiffText(
-		Painter &p,
+		QPainter &p,
 		const QString &text,
 		const QVector<QTextLayout::FormatRange> &formats,
 		QPoint position,
@@ -422,7 +422,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent*) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		const auto &padding = st::defaultSettingsButton.padding;
 		const auto titleFont = st::defaultSettingsButton.style.font;
 		const auto left = padding.left();
@@ -433,7 +433,7 @@ protected:
 		for (const auto &block : _blocks) {
 			p.setFont(titleFont);
 			p.setPen(st::boxTitleFg);
-			p.drawTextLeft(left, top, width(), block.title);
+			Ui::DrawTextLeft(p, left, top, width(), block.title);
 			top += titleFont->height + padding.bottom();
 			const auto text = RevisionDiffText(block.fragments);
 			const auto formats = RevisionDiffFormats(block.fragments);
@@ -490,7 +490,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		const auto over = (isOver() || isDown()) && !isDisabled();
 		if (over) {
 			p.fillRect(e->rect(), st::defaultSettingsButton.textBgOver);
@@ -512,20 +512,22 @@ protected:
 		auto top = padding.top();
 		p.setFont(titleFont);
 		p.setPen(over ? st::boxTextFgGood : st::boxTitleFg);
-		p.drawTextLeft(
+		Ui::DrawTextLeft(
+			p,
 			left,
 			top,
 			width(),
 			titleFont->elided(_title, titleAvailable));
 		if (dateWidth > 0) {
 			p.setPen(st::windowSubTextFg);
-			p.drawTextRight(right, top, width(), _date, dateWidth);
+			Ui::DrawTextRight(p, right, top, width(), _date, dateWidth);
 		}
 		if (!_preview.isEmpty()) {
 			top += titleFont->height;
 			p.setFont(previewFont);
 			p.setPen(st::windowSubTextFg);
-			p.drawTextLeft(
+			Ui::DrawTextLeft(
+				p,
 				left,
 				top,
 				width(),

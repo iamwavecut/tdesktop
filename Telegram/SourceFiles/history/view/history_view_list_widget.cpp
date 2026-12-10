@@ -4607,7 +4607,49 @@ void ListWidget::contextMenuEvent(QContextMenuEvent *e) {
 	_widgetSelection->watch(_menu.get());
 }
 
-void ListWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
+void ListWidget::setupHighlightedMenuShortcut() {
+	_highlighter.highlightingValue() | rpl::on_next([=](bool active) {
+		Shortcuts::SetHighlightedMenuShortcut(this, active);
+	}, lifetime());
+	Shortcuts::Requests(
+	) | rpl::on_next([=](not_null<Shortcuts::Request*> request) {
+		if (const auto id = _highlighter.highlightedId(); id
+			&& isVisible()
+			&& window()->isActiveWindow()
+			&& controllerOrNull()
+			&& !controller()->isLayerShown()
+			&& request->check(
+				Shortcuts::Command::ShowHighlightedMessageMenu,
+				2)) {
+			request->handle([=] {
+				if (const auto view = viewForItem(id)) {
+					showHighlightedMenu(view);
+					return true;
+				}
+				return false;
+			});
+		}
+	}, lifetime());
+}
+
+void ListWidget::showHighlightedMenu(not_null<Element*> view) {
+	const auto local = view->countGeometry().translated(0, itemTop(view));
+	if (!visibleRegion().intersects(local)) {
+		return;
+	}
+	const auto point = QPoint(rect::center(local).x(), rect::bottom(local));
+	auto event = QContextMenuEvent(
+		QContextMenuEvent::Keyboard,
+		point,
+		mapToGlobal(point));
+	showContextMenu(&event, false, HighlightedMenuTarget{ view, local });
+	_widgetSelection->watch(_menu.get());
+}
+
+void ListWidget::showContextMenu(
+		QContextMenuEvent *e,
+		bool showFromTouch,
+		std::optional<HighlightedMenuTarget> highlighted) {
 	if (e->reason() == QContextMenuEvent::Mouse) {
 		mouseActionUpdate(e->globalPos());
 	} else if (e->reason() == QContextMenuEvent::Keyboard

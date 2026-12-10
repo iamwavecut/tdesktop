@@ -2299,7 +2299,6 @@ void Message::draw(QPainter &p, PaintContext context) const {
 		p.translate(-g.topLeft());
 	}
 
-	p.restoreTextPalette();
 	if (item->isDeleted()) {
 		p.setOpacity(messageOpacity);
 	}

@@ -170,6 +170,8 @@ nice_target_sources(Telegram ${src_loc}
 PRIVATE
     ${style_files}
 
+    api/api_ai_compose_styles.cpp
+    api/api_ai_compose_styles.h
     api/api_message_share.cpp
     api/message_share_policy.h
     api/message_share_preparation.cpp

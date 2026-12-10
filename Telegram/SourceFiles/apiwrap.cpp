@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "apiwrap.h"
 
+#include "api/api_ai_compose_styles.h"
 #include "api/api_unread_things.h"
 #include "api/api_updates.h"
 
