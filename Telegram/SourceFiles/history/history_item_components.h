@@ -21,6 +21,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <vector>
 
+class QPainter;
+
 struct WebPageData;
 struct TodoListItem;
 class DocumentData;
@@ -197,7 +199,7 @@ public:
 
 	[[nodiscard]] const Ui::Text::String &nameText() const;
 	[[nodiscard]] bool paintCustomUserpic(
-		Painter &p,
+		QPainter &p,
 		Ui::PeerUserpicView &view,
 		int x,
 		int y,
@@ -587,7 +589,7 @@ public:
 		const style::BotKeyboardButton *_st;
 
 		void paintButton(
-			Painter &p,
+			QPainter &p,
 			const Ui::ChatStyle *st,
 			int outerWidth,
 			const ReplyKeyboard::Button &button,
@@ -612,7 +614,7 @@ public:
 	int naturalHeight() const;
 
 	void paint(
-		Painter &p,
+		QPainter &p,
 		const Ui::ChatStyle *st,
 		Ui::BubbleRounding rounding,
 		int outerWidth,

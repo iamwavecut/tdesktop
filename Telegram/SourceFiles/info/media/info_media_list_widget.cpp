@@ -262,6 +262,24 @@ void ListWidget::start() {
 			restart();
 		}, lifetime());
 
+		if (dynamic_cast<Provider*>(_provider.get())
+			|| globalMediaProvider()) {
+			session().data().itemViewRefreshRequest(
+			) | rpl::on_next([=](not_null<const HistoryItem*> item) {
+				const auto layout = _provider->lookupLayout(item);
+				if (!layout
+					|| layout->getItem() != item
+					|| !LayoutAvailabilityChanged(layout)) {
+					return;
+				}
+				_contextMenu = nullptr;
+				_scrollTopState = ListScrollTopState();
+				_zoom = std::make_unique<ListZoom>(this);
+				restart();
+				update();
+			}, lifetime());
+		}
+
 		if (_provider->type() == Type::File) {
 			// For downloads manager.
 			session().data().itemVisibilityQueries(
@@ -1336,7 +1354,7 @@ bool ListWidget::eventHook(QEvent *e) {
 }
 
 void ListWidget::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	if (_zoom->paint(p)) {
 		return;
