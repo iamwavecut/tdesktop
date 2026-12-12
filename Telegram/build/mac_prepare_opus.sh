@@ -20,6 +20,8 @@ if [[ ! -f "$archive" ]]; then
 fi
 printf '%s  %s\n' "$sha256" "$archive" | shasum -a 256 -c -
 tar -xzf "$archive" -C "$source_dir" --strip-components=1
+GIT_CEILING_DIRECTORIES="$local_root/sources" git -C "$source_dir" apply \
+    "$repo_root"/Telegram/ThirdParty/patches/opus/*.patch
 
 # Match the libtool ABI versions required by the Homebrew FFmpeg dylibs.
 cat > "$build_dir/apple-abi.cmake" <<'CMAKE'
