@@ -470,6 +470,7 @@ void CornerButtons::updateVisibility(Type type, bool shown) {
 		} else {
 			button.hidingTop = button.widget->y();
 		}
+		const auto progress = button.animation.value(button.shown ? 1. : 0.);
 		button.shown = shown;
 		if (type == Type::Stash) {
 			_stashButton->setArrowShown(
@@ -478,7 +479,7 @@ void CornerButtons::updateVisibility(Type type, bool shown) {
 		}
 		button.animation.start(
 			[=] { updatePositions(); },
-			shown ? 0. : 1.,
+			progress,
 			shown ? 1. : 0.,
 			st::historyToDownDuration);
 	}
@@ -543,6 +544,11 @@ void CornerButtons::updateUnreadThingsVisibility() {
 	}
 }
 
+bool CornerButtons::scrolledAwayFromBottom(int distance) const {
+	const auto threshold = st::historyToDownShownAfter;
+	return distance > (_down.shown ? threshold / 2 : threshold);
+}
+
 void CornerButtons::updateJumpDownVisibility(std::optional<int> counter) {
 	const auto shown = _delegate->cornerButtonsDownShown();
 	if (shown) {
@@ -558,8 +564,10 @@ void CornerButtons::updateJumpDownVisibility(std::optional<int> counter) {
 	updateVisibility(
 		Type::SummarizeDown,
 		_delegate->cornerButtonsHas(Type::SummarizeDown)
-			&& (_unreadCount >= kUnreadSummaryButtonThreshold)
-			&& downShown);
+			&& downShown
+			&& (summarizeLoading
+				|| summarizeActive
+				|| _unreadCount >= kUnreadSummaryButtonThreshold));
 }
 
 void CornerButtons::updatePositions() {

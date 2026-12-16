@@ -100,6 +100,7 @@ public:
 	[[nodiscard]] bool ignoresVisibility() const;
 	void updateVisibility(Type type, bool shown);
 	void updateUnreadThingsVisibility();
+	[[nodiscard]] bool scrolledAwayFromBottom(int distance) const;
 	void updateJumpDownVisibility(std::optional<int> counter = {});
 	void updatePositions();
 

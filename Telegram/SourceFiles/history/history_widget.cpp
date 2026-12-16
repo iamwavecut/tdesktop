@@ -9725,8 +9725,8 @@ std::optional<bool> HistoryWidget::cornerButtonsDownShown() {
 	if (!_history->loadedAtBottom() || _cornerButtons.replyReturn()) {
 		return true;
 	}
-	const auto top = _scroll->scrollTop() + st::historyToDownShownAfter;
-	if (top < _scroll->scrollTopMax()) {
+	const auto distance = _scroll->scrollTopMax() - _scroll->scrollTop();
+	if (_cornerButtons.scrolledAwayFromBottom(distance)) {
 		return true;
 	}
 

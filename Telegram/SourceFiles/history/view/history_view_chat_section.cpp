@@ -4111,8 +4111,9 @@ std::optional<bool> ChatWidget::cornerButtonsDownShown() {
 		|| _composeControls->isTTLButtonShown()) {
 		return false;
 	}
-	const auto top = _scroll->scrollTop() + st::historyToDownShownAfter;
-	if (top < _scroll->scrollTopMax() || _cornerButtons.replyReturn()) {
+	const auto distance = _scroll->scrollTopMax() - _scroll->scrollTop();
+	if (_cornerButtons.scrolledAwayFromBottom(distance)
+		|| _cornerButtons.replyReturn()) {
 		return true;
 	} else if (_inner->loadedAtBottomKnown()) {
 		return !_inner->loadedAtBottom() || unreadMessagesBelowBottom();
@@ -4143,6 +4144,13 @@ bool ChatWidget::cornerButtonsUnreadMayBeShown() {
 }
 
 int ChatWidget::cornerButtonsUnreadCount() {
+	if (mode() == Mode::History) {
+		return (_history->isForum() || !_history->trackUnreadMessages())
+			? 0
+			: _history->amMonoforumAdmin()
+			? _history->chatListUnreadState().messages
+			: _history->chatListBadgesState().unreadCounter;
+	}
 	if (_replies) {
 		return _replies->unreadCountKnown()
 			? _replies->unreadCountCurrent()
@@ -4773,13 +4781,7 @@ void ChatWidget::unreadCountUpdated() {
 			});
 			return;
 		}
-		const auto hideCounter = _history->isForum()
-			|| !_history->trackUnreadMessages();
-		refreshUnreadCountBadge(hideCounter
-			? 0
-			: _history->amMonoforumAdmin()
-			? _history->chatListUnreadState().messages
-			: _history->chatListBadgesState().unreadCounter);
+		_cornerButtons.updateJumpDownVisibility();
 	} else if (_sublist && _sublist->unreadMark()) {
 		crl::on_main(this, [=] {
 			const auto guard = base::make_weak(this);
