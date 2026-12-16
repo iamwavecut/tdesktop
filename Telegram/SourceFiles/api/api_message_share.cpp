@@ -1,6 +1,7 @@
 #include "boxes/share_box.h"
 
 #include "api/api_common.h"
+#include "api/api_sending.h"
 #include "api/api_text_entities.h"
 #include "api/message_share_preparation.h"
 #include "api/message_share_send.h"
@@ -430,21 +431,68 @@ private:
 			}
 		}
 		const auto self = shared_from_this();
+		const auto &action = job.action;
+		const auto history = action.history;
+		const auto peer = history->peer;
+		const auto &first = job.parts.front();
+		const auto local = first.delivery == Delivery::Text;
+		const auto randomId = local ? uint64(job.randoms.front().v) : uint64(0);
+		auto localId = FullMsgId();
+		if (local) {
+			auto flags = NewMessageFlags(peer);
+			Api::FillMessagePostFlags(action, peer, flags);
+			if (action.replyTo) {
+				flags |= MessageFlag::HasReplyInfo;
+			}
+			if (action.options.scheduled) {
+				flags |= MessageFlag::IsOrWasScheduled;
+			}
+			if (action.options.shortcutId) {
+				flags |= MessageFlag::ShortcutMessage;
+			}
+			auto &data = session->data();
+			localId = FullMsgId(peer->id, data.nextLocalMessageId());
+			data.registerMessageRandomId(randomId, localId);
+			data.registerMessageSentData(randomId, peer->id, first.text.text);
+			history->addNewLocalMessage({
+				.id = localId.msg,
+				.flags = flags,
+				.from = NewMessageFromId(action),
+				.replyTo = action.replyTo,
+				.date = NewMessageDate(action.options),
+				.scheduleRepeatPeriod = action.options.scheduleRepeatPeriod,
+				.shortcutId = action.options.shortcutId,
+				.starsPaid = action.options.starsApproved,
+				.postAuthor = NewMessagePostAuthor(action),
+				.effectId = action.options.effectId,
+				.suggest = HistoryMessageSuggestInfo(action.options),
+			}, first.text, MTP_messageMediaEmpty());
+			data.sendHistoryChangeNotifications();
+		}
 		session->data().histories().sendPreparedMessage(
-			job.action.history,
-			job.action.replyTo,
-			0,
+			history,
+			action.replyTo,
+			randomId,
 			[self, index, session](not_null<History*> history, FullReplyTo replyTo) {
 				return self->request(session, self->_jobs[index], history, replyTo);
 			}, [self, index, done](const MTPUpdates &updates, const MTP::Response &) {
 				const auto &job = self->_jobs[index];
-				if (updates.type() == mtpc_updateShortSentMessage) {
+				if (job.parts.front().delivery != Delivery::Text
+					&& updates.type() == mtpc_updateShortSentMessage) {
 					job.action.history->session().api().requestMessageData(
 						job.action.history->peer, updates.c_updateShortSentMessage().vid().v, [] {});
 				}
 				self->_sent += int(job.parts.size());
 				done(Acknowledgement::Sent);
-			}, [self, index, done](const MTP::Error &error, const MTP::Response &) {
+			}, [=](const MTP::Error &error, const MTP::Response &) {
+				if (localId) {
+					auto &data = session->data();
+					data.unregisterMessageRandomId(randomId);
+					data.unregisterMessageSentData(randomId);
+					if (const auto item = data.message(localId)) {
+						item->destroy();
+					}
+				}
 				self->failed(index, error, done);
 			});
 	}

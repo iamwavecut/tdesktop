@@ -109,6 +109,19 @@ void TestContentPreparation() {
 		.text = u"My own caption"_q,
 		.entities = { { EntityType::Italic, 0, 2 } },
 	};
+	const auto withComment = PrepareContent(
+		{ { .text = formatted, .forward = true, .media = true, .caption = true } },
+		replacement,
+		Mode::Automatic,
+		4096,
+		1024);
+	Require(withComment.size() == 2
+		&& withComment[0].source == kCommentSource
+		&& withComment[0].delivery == Delivery::Text
+		&& withComment[0].text == replacement
+		&& withComment[1].source == 0
+		&& withComment[1].delivery == Delivery::Forward,
+		"formatted comment must precede the original captioned forward");
 	const auto without = PrepareContent(content, replacement, Mode::WithoutCaptions, 4096, 1024);
 	Require(without.size() == 4 && without[2].source == 2
 		&& without[2].delivery == Delivery::Media,
@@ -205,7 +218,8 @@ void TestPreparedRequests() {
 		.replyTo = MTP_inputReplyToMessage(
 			MTP_flags(MTPDinputReplyToMessage::Flag::f_top_msg_id),
 			MTP_int(77), MTP_int(77), MTPInputPeer(), MTPstring(),
-			MTPVector<MTPMessageEntity>(), MTPint(), MTPInputPeer(), MTPint(), MTPbytes()),
+			MTPVector<MTPMessageEntity>(), MTPint(), MTPInputPeer(), MTPint(),
+			MTPbytes(), MTPVector<MTPRichText>()),
 		.parts = {{
 			.delivery = Delivery::Text,
 			.text = u"formatted text"_q,
