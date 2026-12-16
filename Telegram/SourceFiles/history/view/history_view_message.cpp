@@ -1880,7 +1880,7 @@ void Message::draw(QPainter &p, PaintContext context) const {
 	}
 
 	const auto messageOpacity = p.opacity();
-	if (item->isDeleted()) {
+	if (item->isDeleted() && !history()->owner().groups().find(item)) {
 		p.setOpacity(messageOpacity * kDeletedMessageOpacity);
 	}
 
@@ -6076,6 +6076,7 @@ bool Message::displayFastReply() const {
 
 bool Message::displayFastClear() const {
 	return data()->isDeleted()
+		&& !history()->owner().groups().find(data())
 		&& data()->canRemoveLocally()
 		&& !delegate()->elementInSelectionMode(this).inSelectionMode;
 }

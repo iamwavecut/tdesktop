@@ -26,7 +26,7 @@ Groups::Groups(not_null<Session*> data) : _data(data) {
 }
 
 bool Groups::isGrouped(not_null<const HistoryItem*> item) const {
-	if (!item->groupId()) {
+	if (!item->groupId() || item->isHiddenByDeletion()) {
 		return false;
 	}
 	const auto media = item->media();
@@ -135,7 +135,7 @@ HistoryItemsList::const_iterator Groups::findPositionForItem(
 
 const Group *Groups::find(not_null<const HistoryItem*> item) const {
 	const auto groupId = item->groupId();
-	if (!groupId) {
+	if (!groupId || item->isHiddenByDeletion()) {
 		return nullptr;
 	}
 	const auto i = _groups.find(groupId);

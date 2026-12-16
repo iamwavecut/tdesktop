@@ -1466,7 +1466,9 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 		result.flags |= Flag::Edited;
 		result.editCount = std::max(item->editCount(), 1);
 	}
-	result.deletedDate = item->deletedDate();
+	result.deletedDate = item->history()->owner().groups().find(item)
+		? 0
+		: item->deletedDate();
 	if (const auto views = item->Get<HistoryMessageViews>()) {
 		if (views->views.count >= 0) {
 			result.views = views->views.count;

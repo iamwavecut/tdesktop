@@ -384,7 +384,21 @@ Session::Session(not_null<Main::Session*> session)
 , _chatbots(std::make_unique<Chatbots>(this))
 , _businessInfo(std::make_unique<BusinessInfo>(this))
 , _shortcutMessages(std::make_unique<ShortcutMessages>(this)) {
-	_session->local().forkLocalMessageState().changes(
+	auto &store = _session->local().forkLocalMessageState();
+	store.purged(
+	) | rpl::on_next([=](const std::vector<FullMsgId> &ids) {
+		auto items = std::vector<not_null<HistoryItem*>>();
+		for (const auto id : ids) {
+			if (const auto item = message(id); item && item->isDeleted()) {
+				items.push_back(item);
+			}
+		}
+		if (!items.empty()) {
+			destroyMessagesWithCacheCleanup(items);
+			sendHistoryChangeNotifications();
+		}
+	}, _lifetime);
+	store.changes(
 	) | rpl::on_next([=](const std::vector<FullMsgId> &ids) {
 		for (const auto id : ids) {
 			if (const auto item = message(id)) {

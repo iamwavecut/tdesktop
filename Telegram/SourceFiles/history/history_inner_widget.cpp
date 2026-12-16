@@ -5638,7 +5638,9 @@ MessageIdsList HistoryInner::locallyClearableDeletedIds() const {
 		for (const auto &block : history->blocks) {
 			for (const auto &message : block->messages) {
 				const auto item = message->data();
-				if (item->isDeleted() && item->canRemoveLocally()) {
+				if (item->isDeleted()
+					&& !item->isHiddenByDeletion()
+					&& item->canRemoveLocally()) {
 					result.push_back(item->fullId());
 				}
 			}

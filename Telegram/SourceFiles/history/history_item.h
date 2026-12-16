@@ -411,6 +411,7 @@ public:
 	void markDeleted(TimeId date);
 	void hideLocally();
 	[[nodiscard]] bool isDeleted() const;
+	[[nodiscard]] bool isHiddenByDeletion() const;
 	[[nodiscard]] bool isLocallyHidden() const;
 	[[nodiscard]] bool canRemoveLocally() const;
 	[[nodiscard]] TimeId deletedDate() const;

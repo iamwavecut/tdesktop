@@ -502,6 +502,10 @@ public:
 	[[nodiscard]] HistoryTranslation *translation() const;
 
 	void refreshHiddenLinksItems();
+	[[nodiscard]] bool showDeletedMessages() const {
+		return _showDeletedMessages;
+	}
+	void setShowDeletedMessages(bool show);
 
 	const not_null<PeerData*> peer;
 
@@ -715,6 +719,7 @@ private:
 	std::optional<HistoryItem*> _lastMessage;
 	std::optional<HistoryItem*> _lastServerMessage;
 	base::flat_set<not_null<HistoryItem*>> _clientSideMessages;
+	bool _showDeletedMessages = true;
 	std::unordered_set<std::unique_ptr<HistoryItem>> _items;
 
 	std::unique_ptr<Data::HistoryMessages> _messages;

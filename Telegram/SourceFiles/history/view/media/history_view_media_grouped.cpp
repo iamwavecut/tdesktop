@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_media_grouped.h"
 
+#include "base/unixtime.h"
+#include "lang/lang_keys.h"
+#include "ui/cached_round_corners.h"
 #include "data/data_document.h"
 #include "data/data_media_types.h"
 #include "data/data_session.h"
@@ -393,6 +396,29 @@ void GroupedMedia::drawHighlight(
 	}
 }
 
+bool GroupedMedia::showClear(const Part &part) const {
+	return _parent->isUnderCursor()
+		&& part.item->canRemoveLocally()
+		&& !_parent->delegate()->elementInSelectionMode(_parent).inSelectionMode;
+}
+
+QRect GroupedMedia::deletedBadge(const Part &part, bool clear) const {
+	const auto text = clear
+		? tr::lng_selected_clear_from_chat(tr::now)
+		: tr::lng_message_deleted(tr::now);
+	const auto skip = st::msgDateImgDelta;
+	const auto padding = st::msgDateImgPadding;
+	const auto width = std::min(
+		st::msgDateFont->width(text) + 2 * padding.x(),
+		part.geometry.width() - 2 * skip);
+	const auto height = st::msgDateFont->height + 2 * padding.y();
+	return QRect(
+		part.geometry.x() + part.geometry.width() - skip - width,
+		part.geometry.y() + skip + (clear ? height + skip : 0),
+		width,
+		height);
+}
+
 void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 	auto wasCache = false;
 	auto nowCache = false;
@@ -437,6 +463,11 @@ void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 		if (!part.cache.isNull()) {
 			wasCache = true;
 		}
+		const auto deleted = part.item->isDeleted() && part.item->groupId();
+		const auto opacity = p.opacity();
+		if (deleted) {
+			p.setOpacity(opacity * 0.275);
+		}
 		part.content->drawGrouped(
 			p,
 			partContext,
@@ -446,6 +477,30 @@ void GroupedMedia::draw(QPainter &p, const PaintContext &context) const {
 			highlightOpacity,
 			&part.cacheKey,
 			&part.cache);
+		if (deleted) {
+			p.setOpacity(opacity);
+			p.save();
+			p.translate(0, groupPadding.top());
+			p.setClipRect(part.geometry, Qt::IntersectClip);
+			const auto sti = context.imageStyle();
+			const auto drawBadge = [&](bool clear) {
+				const auto rect = deletedBadge(part, clear);
+				const auto text = clear
+					? tr::lng_selected_clear_from_chat(tr::now)
+					: tr::lng_message_deleted(tr::now);
+				Ui::FillRoundRect(p, rect, sti->msgDateImgBg, sti->msgDateImgBgCorners);
+				p.setPen(context.st->msgDateImgFg());
+				p.setFont(st::msgDateFont);
+				p.drawText(rect, Qt::AlignCenter, st::msgDateFont->elided(
+					text,
+					rect.width() - 2 * st::msgDateImgPadding.x()));
+			};
+			drawBadge(false);
+			if (showClear(part)) {
+				drawBadge(true);
+			}
+			p.restore();
+		}
 		if (!part.cache.isNull()) {
 			nowCache = true;
 		}
@@ -501,6 +556,32 @@ TextState GroupedMedia::getPartState(
 				request);
 			AddTextStateOffset(&result, uint16(shift));
 			result.itemId = part.item->fullId();
+			if (part.item->isDeleted() && part.item->groupId()) {
+				result.customTooltip = true;
+				if (request.flags & Ui::Text::StateRequest::Flag::LookupCustomTooltip) {
+					result.customTooltipText = tr::lng_message_deleted_date(
+						tr::now,
+						lt_date,
+						QLocale().toString(
+							base::unixtime::parse(part.item->deletedDate()),
+							QLocale::ShortFormat));
+				}
+				if (showClear(part) && deletedBadge(part, true).contains(point)) {
+					if (!part.clearLink) {
+						const auto owner = &history()->owner();
+						const auto id = part.item->fullId();
+						part.clearLink = std::make_shared<LambdaClickHandler>(
+							crl::guard(_parent, [=] {
+								const auto item = owner->message(id);
+								if (item && item->isDeleted() && item->canRemoveLocally()) {
+									item->hideLocally();
+								}
+							}));
+					}
+					result.link = part.clearLink;
+					result.cursor = CursorState::None;
+				}
+			}
 			return result;
 		}
 		shift += part.content->fullSelectionLength();

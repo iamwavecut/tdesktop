@@ -162,6 +162,10 @@ void CopyDraftForThread(
 	to->richMessageSummary = from.richMessageSummary;
 }
 
+[[nodiscard]] std::string HideDeletedKey(PeerId peer) {
+	return "fork_hide_deleted_" + std::to_string(SerializePeerId(peer));
+}
+
 } // namespace
 
 History::History(not_null<Data::Session*> owner, PeerId peerId)
@@ -170,6 +174,8 @@ History::History(not_null<Data::Session*> owner, PeerId peerId)
 , _delegateMixin(HistoryInner::DelegateMixin())
 , _chatListNameSortKey(TextUtilities::NameSortKey(peer->name()))
 , _sendActionPainter(this) {
+	_showDeletedMessages = !owner->session().local().readPref<bool>(
+		HideDeletedKey(peerId));
 	Thread::setMuted(owner->notifySettings().isMuted(peer));
 
 	if (const auto user = peer->asUser()) {
@@ -4724,6 +4730,32 @@ LanguageId History::translatedTo() const {
 
 HistoryTranslation *History::translation() const {
 	return _translation.get();
+}
+
+void History::setShowDeletedMessages(bool show) {
+	if (_showDeletedMessages == show) {
+		return;
+	}
+	_showDeletedMessages = show;
+	const auto key = HideDeletedKey(peer->id);
+	if (show) {
+		session().local().clearPref(key);
+	} else {
+		session().local().writePref<bool>(key, true);
+	}
+	for (const auto &item : _items) {
+		if (item->isDeleted() && !item->isLocallyHidden()) {
+			if (item->groupId()) {
+				owner().groups().refreshMessage(item.get());
+			} else {
+				owner().requestItemViewRefresh(item.get());
+			}
+			owner().requestItemResize(item.get());
+			owner().notifyItemDataChange(item.get());
+		}
+	}
+	updateChatListEntry();
+	owner().sendHistoryChangeNotifications();
 }
 
 void History::refreshHiddenLinksItems() {

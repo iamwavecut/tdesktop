@@ -1667,7 +1667,7 @@ bool Element::isHiddenByGroup() const {
 }
 
 bool Element::isHidden() const {
-	if (isHiddenByGroup()) {
+	if (isHiddenByGroup() || data()->isHiddenByDeletion()) {
 		return true;
 	}
 	if (Core::ForkSettings::HideFromBlockedUsers()) {

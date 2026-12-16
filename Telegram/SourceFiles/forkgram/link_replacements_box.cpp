@@ -5,6 +5,7 @@ Author: 23rd.
 #include "forkgram/link_replacements_box.h"
 
 #include "forkgram/link_replacements.h"
+#include "core/link_rewrite.h"
 #include "lang/lang_keys.h"
 #include "settings/settings_common.h"
 #include "ui/layers/generic_box.h"
@@ -48,13 +49,30 @@ void EditRuleBox(
 			rule.replacement),
 		st::markdownLinkFieldPadding);
 
+	const auto regex = box->addRow(
+		object_ptr<Ui::Checkbox>(
+			box,
+			tr::lng_fork_link_regex(tr::now),
+			!rule.prefix,
+			st::defaultBoxCheckbox),
+		st::markdownLinkFieldPadding);
 	const auto submit = [=] {
-		const auto now = pattern->getLastText().trimmed();
-		if (!LinkReplacements::ValidPattern(now)) {
+		auto now = pattern->getLastText().trimmed();
+		auto target = replacement->getLastText();
+		if (!regex->checked()) {
+			now = Core::NormalizeLinkRewritePrefix(now);
+			target = Core::NormalizeLinkRewritePrefix(target);
+			if (target.isEmpty()) {
+				replacement->showError();
+				return;
+			}
+		}
+		if (now.isEmpty()
+			|| (regex->checked() && !LinkReplacements::ValidPattern(now))) {
 			pattern->showError();
 			return;
 		}
-		save({ now, replacement->getLastText(), rule.enabled });
+		save({ now, target, rule.enabled, !regex->checked() });
 		box->closeBox();
 	};
 	pattern->submits() | rpl::on_next([=] {
@@ -136,7 +154,7 @@ void LinkReplacementsBox(not_null<Ui::GenericBox*> box) {
 	};
 	const auto addRow = [=](not_null<Ui::VerticalLayout*> inner, int i) {
 		const auto &rule = state->rules[i];
-		const auto valid = LinkReplacements::ValidPattern(rule.pattern);
+		const auto valid = rule.prefix || LinkReplacements::ValidPattern(rule.pattern);
 		const auto &titlePadding = st::settingsForkRuleTitlePadding;
 		const auto &aboutPadding = st::settingsForkRuleAboutPadding;
 		const auto row = Ui::CreateChild<Ui::SettingsButton>(
@@ -216,7 +234,7 @@ void LinkReplacementsBox(not_null<Ui::GenericBox*> box) {
 	add->setClickedCallback([=] {
 		box->uiShow()->showBox(Box(
 			EditRuleBox,
-			Rule(),
+			Rule{ .prefix = true },
 			crl::guard(box, [=](Rule created) {
 				state->rules.push_back(created);
 				save();

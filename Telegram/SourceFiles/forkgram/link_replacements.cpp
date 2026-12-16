@@ -7,6 +7,7 @@ Author: 23rd.
 #include "chat_helpers/rich_paste_toast.h"
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "core/link_rewrite.h"
 #include "lang/lang_keys.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
@@ -20,9 +21,8 @@ namespace {
 
 constexpr auto kEnabledKey = "fork_replace_links_on_paste";
 constexpr auto kRulesKey = "fork_link_replacement_rules";
-constexpr auto kSerializeVersion = 1;
+constexpr auto kSerializeVersion = 2;
 constexpr auto kMaxTextLength = 10000;
-constexpr auto kMaxRules = 100;
 constexpr auto kToastDuration = 5 * crl::time(1000);
 
 [[nodiscard]] rpl::event_stream<> &ChangesStream() {
@@ -68,8 +68,11 @@ constexpr auto kToastDuration = 5 * crl::time(1000);
 	};
 	auto changed = false;
 	for (const auto &rule : Load()) {
+		if (rule.prefix || !rule.enabled) {
+			continue;
+		}
 		const auto regex = QRegularExpression(rule.pattern);
-		if (!rule.enabled || !regex.isValid()) {
+		if (!regex.isValid()) {
 			continue;
 		}
 		auto edits = std::vector<Edit>();
@@ -178,7 +181,29 @@ void ScheduleReplace(not_null<Ui::InputField*> field) {
 	});
 }
 
+std::vector<Rule> WithPrefixes(
+		const std::vector<Core::LinkRewriteRule> &prefixes,
+		std::vector<Rule> rules) {
+	for (const auto &prefix : prefixes) {
+		rules.push_back({ prefix.sourceHost, prefix.targetHost, true, true });
+	}
+	return rules;
+}
+
 } // namespace
+
+QString RewriteLink(QString url) {
+	if (!Enabled()) {
+		return url;
+	}
+	auto prefixes = std::vector<Core::LinkRewriteRule>();
+	for (const auto &rule : Load()) {
+		if (rule.prefix && rule.enabled) {
+			prefixes.push_back({ rule.pattern, rule.replacement });
+		}
+	}
+	return Core::RewriteLink(std::move(url), prefixes);
+}
 
 bool Enabled() {
 	return Core::App().settings().readPref<bool>(kEnabledKey, true);
@@ -193,12 +218,8 @@ void SetEnabled(bool enabled) {
 std::vector<Rule> Default() {
 	return {
 		{
-			u"https?://(?:www\\.)?(?:twitter|x)\\.com/"_q,
+			u"https?://(?:(?:www\\.)?twitter|www\\.x)\\.com/"_q,
 			u"https://fixupx.com/"_q,
-		},
-		{
-			u"https?://(?:www\\.)?instagram\\.com/"_q,
-			u"https://kkinstagram.com/"_q,
 		},
 		{
 			u"https?://(?:www\\.|vm\\.|vt\\.)?tiktok\\.com/"_q,
@@ -220,9 +241,14 @@ std::vector<Rule> Default() {
 }
 
 std::vector<Rule> Load() {
+	const auto defaults = [] {
+		return WithPrefixes(
+			Core::App().settings().fork().linkRewrites(),
+			Default());
+	};
 	const auto stored = Core::App().settings().readPref<QByteArray>(kRulesKey);
 	if (stored.isEmpty()) {
-		return Default();
+		return defaults();
 	}
 	auto stream = QDataStream(stored);
 	stream.setVersion(QDataStream::Qt_5_1);
@@ -230,10 +256,10 @@ std::vector<Rule> Load() {
 	auto count = qint32();
 	stream >> version >> count;
 	if ((stream.status() != QDataStream::Ok)
-		|| (version != kSerializeVersion)
+		|| (version != 1 && version != kSerializeVersion)
 		|| (count < 0)
-		|| (count > kMaxRules)) {
-		return Default();
+		|| (count > stored.size() / 12)) {
+		return defaults();
 	}
 	auto result = std::vector<Rule>();
 	result.reserve(count);
@@ -241,18 +267,27 @@ std::vector<Rule> Load() {
 		auto pattern = QString();
 		auto replacement = QString();
 		auto enabled = qint32();
+		auto prefix = false;
 		stream >> pattern >> replacement >> enabled;
-		if (stream.status() != QDataStream::Ok) {
-			return Default();
-		} else if (!pattern.isEmpty()) {
-			result.push_back({ pattern, replacement, (enabled == 1) });
+		if (version >= 2) {
+			stream >> prefix;
 		}
+		if (stream.status() != QDataStream::Ok) {
+			return defaults();
+		} else if (!pattern.isEmpty()) {
+			result.push_back({ pattern, replacement, (enabled == 1), prefix });
+		}
+	}
+	if (version == 1) {
+		return WithPrefixes(
+			Core::App().settings().fork().linkRewrites(),
+			std::move(result));
 	}
 	return result;
 }
 
 void Save(const std::vector<Rule> &rules) {
-	const auto count = int(std::min(rules.size(), size_t(kMaxRules)));
+	const auto count = int(rules.size());
 	auto data = QByteArray();
 	{
 		auto stream = QDataStream(&data, QIODevice::WriteOnly);
@@ -263,7 +298,8 @@ void Save(const std::vector<Rule> &rules) {
 			stream
 				<< rule.pattern
 				<< rule.replacement
-				<< qint32(rule.enabled ? 1 : 0);
+				<< qint32(rule.enabled ? 1 : 0)
+				<< rule.prefix;
 		}
 	}
 	Core::App().settings().writePref<QByteArray>(kRulesKey, data);
@@ -272,9 +308,7 @@ void Save(const std::vector<Rule> &rules) {
 }
 
 void Reset() {
-	Core::App().settings().clearPref(kRulesKey);
-	Core::App().saveSettingsDelayed();
-	ChangesStream().fire({});
+	Save(WithPrefixes(Core::DefaultLinkRewriteRules(), Default()));
 }
 
 bool ValidPattern(const QString &pattern) {
@@ -284,7 +318,7 @@ bool ValidPattern(const QString &pattern) {
 int EnabledCount() {
 	const auto rules = Load();
 	return int(ranges::count_if(rules, [](const Rule &rule) {
-		return rule.enabled && ValidPattern(rule.pattern);
+		return rule.enabled && (rule.prefix || ValidPattern(rule.pattern));
 	}));
 }
 
@@ -298,14 +332,12 @@ Ui::InputField::MimeDataHook WrappedMimeHook(
 	return [=, original = std::move(original)](
 			not_null<const QMimeData*> data,
 			Ui::InputField::MimeAction action) {
-		if (original && original(data, action)) {
-			return true;
-		} else if ((action == Ui::InputField::MimeAction::Insert)
+		if ((action == Ui::InputField::MimeAction::Insert)
 			&& Enabled()
 			&& data->hasText()) {
 			ScheduleReplace(field);
 		}
-		return false;
+		return original && original(data, action);
 	};
 }
 

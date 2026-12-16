@@ -361,6 +361,7 @@ private:
 	void addTopicLink();
 	void addManageTopic();
 	void addManageChat();
+	void addToggleDeletedMessages();
 	void addCreatePoll();
 	void addCreateTodoList();
 	void addThemeEdit();
@@ -2047,6 +2048,19 @@ void Filler::fillSearchResultMenuActions() {
 	addToggleFolder();
 }
 
+void Filler::addToggleDeletedMessages() {
+	if (!_thread) {
+		return;
+	}
+	const auto history = _thread->owningHistory();
+	const auto show = !history->showDeletedMessages();
+	_addAction(show
+		? tr::lng_fork_show_deleted(tr::now)
+		: tr::lng_fork_hide_deleted(tr::now), [=] {
+		history->setShowDeletedMessages(show);
+	}, &st::menuIconShowInChat);
+}
+
 void Filler::fillHistoryActions() {
 	addToggleMuteSubmenu(true);
 	addCreateTopic();
@@ -2066,6 +2080,7 @@ void Filler::fillHistoryActions() {
 	addDirectMessages();
 	addExportChat();
 	addTranslate();
+	addToggleDeletedMessages();
 	addReport();
 	addClearHistory();
 	addDeleteChat();
@@ -2109,6 +2124,7 @@ void Filler::fillProfileActions() {
 }
 
 void Filler::fillRepliesActions() {
+	addToggleDeletedMessages();
 	if (_topic) {
 		addInfo();
 		addManageTopic();
@@ -2227,6 +2243,7 @@ void Filler::fillArchiveActions() {
 }
 
 void Filler::fillSavedSublistActions() {
+	addToggleDeletedMessages();
 	addNewWindow(false);
 	addTogglePin();
 }
@@ -2234,6 +2251,7 @@ void Filler::fillSavedSublistActions() {
 void Filler::fillMonoforumPeerActions() {
 	Expects(_sublist != nullptr);
 
+	addToggleDeletedMessages();
 	addBanFromChannel();
 	addToggleFee();
 }

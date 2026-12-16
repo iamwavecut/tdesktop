@@ -11,8 +11,10 @@ struct Rule {
 	QString pattern;
 	QString replacement;
 	bool enabled = true;
+	bool prefix = false;
 };
 
+[[nodiscard]] QString RewriteLink(QString url);
 [[nodiscard]] bool Enabled();
 void SetEnabled(bool enabled);
 

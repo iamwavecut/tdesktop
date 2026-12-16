@@ -15,6 +15,7 @@ This file is part of Forkgram.
 #include "data/data_msg_id.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <QtCore/QByteArray>
 #include <QtCore/QDateTime>
@@ -28,8 +29,14 @@ using AuthKeyPtr = std::shared_ptr<AuthKey>;
 namespace Forkgram::LocalMessageState {
 
 constexpr auto kRevisionRetentionMonths = 24;
-constexpr auto kDeletedRetentionDays = 7;
+constexpr auto kRetentionKey = "fork_deleted_retention";
+constexpr auto kDefaultRetention = 7 * 24;
+constexpr auto kRetentionHours = std::array{
+	1, 3, 6, 12, 24, 72, kDefaultRetention, 30 * 24, 90 * 24, 180 * 24, 365 * 24,
+};
 constexpr auto kSecondsInDay = 24 * 60 * 60;
+
+[[nodiscard]] TimeId DeletedCutoff(TimeId now, int hours);
 
 struct RevisionSnapshot {
 	QByteArray raw;
@@ -107,7 +114,8 @@ public:
 		MTP::AuthKeyPtr localKey,
 		QByteArray legacyRevisions = {},
 		QByteArray legacyHidden = {},
-		Fn<void()> migrated = nullptr);
+		Fn<void()> migrated = nullptr,
+		int retentionHours = kDefaultRetention);
 	~Store();
 
 	[[nodiscard]] Metadata metadata(FullMsgId id) const;
@@ -116,8 +124,12 @@ public:
 	void record(FullMsgId id, RevisionSnapshot before, RevisionSnapshot after);
 	void markDeleted(FullMsgId id, RevisionSnapshot snapshot, TimeId date);
 	void hide(FullMsgId id, TimeId date);
+	void setRetention(int hours);
+	void clearDeleted(Fn<void(bool)> done);
+	[[nodiscard]] rpl::producer<std::vector<FullMsgId>> purged() const;
 
 private:
+	void prune(bool all, Fn<void(bool)> done = nullptr);
 	void initialized(MetadataMap metadata, Fn<void()> migrated);
 	void update(FullMsgId id, Metadata metadata, uint64 generation);
 

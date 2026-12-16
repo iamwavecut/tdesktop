@@ -4864,8 +4864,12 @@ void HistoryItem::refreshLocalMessageState() {
 	if (!_localMessageState) {
 		_localMessageState = std::make_unique<LocalMessageState>();
 	}
+	const auto wasHidden = isHiddenByDeletion();
 	_localMessageState->deletedDate = value.deletedDate;
 	_localMessageState->locallyHidden = value.hiddenPartition != 0;
+	if (groupId() && wasHidden != isHiddenByDeletion()) {
+		_history->owner().groups().refreshMessage(this);
+	}
 }
 
 void HistoryItem::recordEditionSnapshot(const MTPMessage &data) {
@@ -4888,10 +4892,19 @@ void HistoryItem::markDeleted(TimeId date) {
 		date = base::unixtime::now();
 	}
 	_localMessageState->deletedDate = date;
+	if (isHiddenByDeletion()) {
+		if (groupId()) {
+			_history->owner().groups().refreshMessage(this);
+		}
+		if (_history->chatListMessage() == this) {
+			_history->updateChatListEntry();
+		}
+	}
 	_history->session().local().forkLocalMessageState().markDeleted(
 		fullId(),
 		StoredSnapshotFromHistory(SnapshotFromItem(this)),
 		date);
+	_history->owner().requestItemRepaint(this);
 	_history->owner().requestItemResize(this);
 	_history->owner().notifyItemDataChange(this);
 	_history->session().changes().messageUpdated(
@@ -4912,6 +4925,10 @@ void HistoryItem::hideLocally() {
 
 bool HistoryItem::isDeleted() const {
 	return _localMessageState && _localMessageState->deletedDate;
+}
+
+bool HistoryItem::isHiddenByDeletion() const {
+	return isDeleted() && !_history->showDeletedMessages();
 }
 
 bool HistoryItem::isLocallyHidden() const {

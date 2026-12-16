@@ -130,12 +130,16 @@ private:
 		QRect geometry;
 		mutable uint64 cacheKey = 0;
 		mutable QPixmap cache;
+		mutable ClickHandlerPtr clearLink;
 
 	};
 
 	[[nodiscard]] static Mode DetectMode(not_null<Data::Media*> media);
 
 	void appendPart(not_null<Data::Media*> media, int groupIndex);
+
+	[[nodiscard]] QRect deletedBadge(const Part &part, bool clear) const;
+	[[nodiscard]] bool showClear(const Part &part) const;
 
 	QSize countOptimalSize() override;
 	QSize countCurrentSize(int newWidth) override;

@@ -625,10 +625,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_fork_extract_media_from_preview" = "Send media from link preview as attachment";
 
-"lng_fork_link_replacements" = "Replace links on paste";
-"lng_fork_link_replacements_about" = "Links you paste into a message are rewritten by the rules below. Useful for services whose previews Telegram cannot render.";
+"lng_fork_link_replacements" = "Link replacements";
+"lng_fork_link_regex" = "Regular expression";
+"lng_fork_link_replacements_about" = "Enter a domain or path such as example.com/posts. The most specific prefix applies when you type or paste a link.";
 "lng_fork_link_replacements_rules" = "Replacement rules";
-"lng_fork_link_replacements_rules_about" = "Each rule is a regular expression and the text that replaces a match. Use $1 to insert a captured group.";
+"lng_fork_link_replacements_rules_about" = "Regular expressions apply only to pasted text. Use $1 to insert a captured group.";
 "lng_fork_link_replacements_add" = "Add rule";
 "lng_fork_link_replacements_edit" = "Edit rule";
 "lng_fork_link_replacements_find" = "Find";
@@ -3432,6 +3433,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_selected_clear_from_chat_sure#one" = "Clear {count} selected message from this chat on this device?";
 "lng_selected_clear_from_chat_sure#other" = "Clear {count} selected messages from this chat on this device?";
 "lng_selected_clear_from_chat_confirm" = "Clear";
+"lng_fork_hide_deleted" = "Hide deleted messages in this chat";
+"lng_fork_show_deleted" = "Show deleted messages in this chat";
+"lng_fork_deleted" = "Deleted messages";
+"lng_fork_keep_deleted" = "Keep deleted messages for";
+"lng_fork_keep_deleted_about" = "Forkgram checks local copies every hour and when it starts. A shorter period can remove existing copies immediately.";
+"lng_fork_clear_deleted" = "Clear all deleted messages";
+"lng_fork_clear_deleted_sure" = "Remove local copies of deleted messages from all chats in all signed-in accounts on this device? This cannot be undone.";
+"lng_fork_clear_deleted_error" = "Forkgram could not clear all local copies. Please try again.";
 "lng_clear_deleted_messages" = "Clear deleted messages";
 "lng_clear_deleted_messages_sure#one" = "Clear {count} deleted message from this chat on this device?";
 "lng_clear_deleted_messages_sure#other" = "Clear {count} deleted messages from this chat on this device?";

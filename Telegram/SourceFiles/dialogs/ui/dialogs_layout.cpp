@@ -1195,9 +1195,12 @@ void RowPainter::Paint(
 	const auto badgesState = entry->chatListBadgesState();
 	entry->chatListPreloadData(); // Allow chat list message resolve.
 	const auto canonicalItem = entry->chatListMessage();
-	const auto item = history
+	const auto preview = history
 		? history->chatListPreviewMessage()
 		: canonicalItem;
+	const auto item = (preview && preview->isHiddenByDeletion())
+		? nullptr
+		: preview;
 	const auto cloudDraft = [&]() -> const Data::Draft*{
 		if (!thread) {
 			return nullptr;

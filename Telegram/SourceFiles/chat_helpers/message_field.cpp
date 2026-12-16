@@ -142,12 +142,6 @@ constexpr auto kLinkProtocols = {
 //		&& IsGoodProtocol(protocolMatch.captured(1));
 //}
 
-[[nodiscard]] QString RewriteMessageLink(QString url) {
-	return Core::RewriteLink(
-		std::move(url),
-		Core::App().settings().fork().linkRewrites());
-}
-
 [[nodiscard]] std::vector<MessageLinkRange> ParseMessageLinksRanges(
 		const QString &text,
 		const TextWithTags::Tags &tags,
@@ -361,7 +355,7 @@ void AdjustTagsForReplacement(
 			textWithTags.text,
 			range.start,
 			range.length).toString();
-		const auto rewritten = RewriteMessageLink(link);
+		const auto rewritten = Forkgram::LinkReplacements::RewriteLink(link);
 		if (rewritten == link) {
 			continue;
 		}
@@ -851,7 +845,8 @@ Fn<bool(
 			}
 		};
 		const auto validate = [](QString url) {
-			return qthelp::validate_url(RewriteMessageLink(url));
+			return qthelp::validate_url(
+				Forkgram::LinkReplacements::RewriteLink(url));
 		};
 		show->showBox(Box(
 			EditLinkBox,

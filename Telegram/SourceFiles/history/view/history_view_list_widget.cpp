@@ -426,7 +426,7 @@ void ListWidget::enumerateUserpics(Method method) {
 
 	auto userpicCallback = [&](not_null<Element*> view, int itemtop, int itembottom) {
 		// Skip all service messages.
-		if (view->data()->isService()) {
+		if (view->data()->isService() || view->isHidden()) {
 			return true;
 		}
 
@@ -4169,7 +4169,9 @@ MessageIdsList ListWidget::locallyClearableDeletedIds() const {
 	result.reserve(_items.size());
 	for (const auto &view : _items) {
 		const auto item = view->data();
-		if (item->isDeleted() && item->canRemoveLocally()) {
+		if (item->isDeleted()
+			&& !item->isHiddenByDeletion()
+			&& item->canRemoveLocally()) {
 			result.push_back(item->fullId());
 		}
 	}

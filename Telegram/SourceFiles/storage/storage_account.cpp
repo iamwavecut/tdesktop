@@ -233,7 +233,10 @@ Forkgram::LocalMessageState::Store &Account::forkLocalMessageState() {
 				if (!readLocallyHiddenMessages().isEmpty()) {
 					writeLocallyHiddenMessages({});
 				}
-			});
+			},
+			Core::App().settings().readPref<int>(
+				Forkgram::LocalMessageState::kRetentionKey,
+				Forkgram::LocalMessageState::kDefaultRetention));
 	}
 	return *_forkMessageState;
 }

@@ -10,6 +10,7 @@ This file is part of Forkgram.
 #include "base/openssl_help.h"
 #include "base/random.h"
 #include "base/unixtime.h"
+#include "base/timer.h"
 #include "mtproto/mtproto_auth_key.h"
 
 #include <crl/crl_object_on_thread.h>
@@ -23,6 +24,19 @@ This file is part of Forkgram.
 #include <QtCore/QSaveFile>
 
 namespace Forkgram::LocalMessageState {
+
+TimeId DeletedCutoff(TimeId now, int hours) {
+	if (std::find(kRetentionHours.begin(), kRetentionHours.end(), hours)
+			== kRetentionHours.end()) {
+		hours = kDefaultRetention;
+	}
+	if (hours < 30 * 24) {
+		return now - hours * 3600;
+	}
+	return TimeId(QDateTime::fromSecsSinceEpoch(now, Qt::UTC)
+		.addMonths(-(hours / (30 * 24))).toSecsSinceEpoch());
+}
+
 namespace {
 
 constexpr auto kIndexVersion = qint32(1);
@@ -495,11 +509,10 @@ using IndexMap = MetadataMap;
 			&& a.entitiesCount == b.entitiesCount && a.editDate == b.editDate;
 }
 
-[[nodiscard]] bool Expired(const Metadata &entry, TimeId now) {
-	return entry.deletedDate
-		? entry.deletedDate <= now - kDeletedRetentionDays * kSecondsInDay
-		: entry.revisionPartition
-			&& entry.revisionPartition < PartitionCutoff(now, kRevisionRetentionMonths);
+[[nodiscard]] bool ExpiredRevision(const Metadata &entry, TimeId now) {
+	return !entry.deletedDate
+		&& entry.revisionPartition
+		&& entry.revisionPartition < PartitionCutoff(now, kRevisionRetentionMonths);
 }
 
 class Worker final {
@@ -536,7 +549,6 @@ public:
 			}
 		}
 		_migrated = importLegacy(std::move(legacyRevisions), std::move(legacyHidden));
-		prune();
 		if (_complete && !_index.empty()) {
 			saveMetadata();
 		}
@@ -550,7 +562,7 @@ public:
 	std::optional<RevisionEntry> load(FullMsgId id) {
 		const auto found = _index.find(id);
 		if (found == _index.end() || !found->second.revisionPartition
-			|| Expired(found->second, base::unixtime::now())) {
+			|| ExpiredRevision(found->second, base::unixtime::now())) {
 			return RevisionEntry();
 		}
 		const auto parsed = readPartition(found->second.revisionPartition, false, id);
@@ -729,22 +741,35 @@ private:
 		}
 	}
 
-	void prune() {
-		const auto now = base::unixtime::now();
+public:
+	bool prune(TimeId cutoff, bool all, std::vector<FullMsgId> &purged) {
+		if (!_valid) {
+			return false;
+		}
+		auto success = _complete;
+		const auto revisions = PartitionCutoff(
+			base::unixtime::now(),
+			kRevisionRetentionMonths);
+		const auto expired = [&](const Metadata &entry) {
+			return entry.deletedDate
+				? (all || entry.deletedDate <= cutoff)
+				: (!all && entry.revisionPartition && entry.revisionPartition < revisions);
+		};
 		auto partitions = base::flat_set<int>();
 		for (const auto &[id, entry] : _index) {
-			if (Expired(entry, now)) {
+			if (expired(entry)) {
 				partitions.emplace(entry.revisionPartition);
 			}
 		}
 		for (const auto partition : partitions) {
 			auto parsed = readForWrite(partition);
 			if (!parsed) {
+				success = false;
 				continue;
 			}
 			auto removed = std::vector<FullMsgId>();
 			for (auto i = parsed->revisions.begin(); i != parsed->revisions.end();) {
-				if (Expired(value(i->first), now)) {
+				if (expired(value(i->first))) {
 					removed.push_back(i->first);
 					i = parsed->revisions.erase(i);
 				} else {
@@ -754,10 +779,14 @@ private:
 			QFile::remove(_path + QString::fromLatin1(kMetadataFile));
 			if (!WriteEncryptedPayload(_path, PartitionFile(partition).toUtf8(),
 				SerializePartition(*parsed, partition), _key)) {
+				success = false;
 				continue;
 			}
 			for (const auto id : removed) {
 				auto &entry = _index[id];
+				if (entry.deletedDate) {
+					purged.push_back(id);
+				}
 				entry.revisionPartition = 0;
 				entry.versionsCount = 0;
 				entry.deletedDate = 0;
@@ -765,10 +794,17 @@ private:
 					_index.remove(id);
 				}
 			}
-			saveIndex();
+			if (!saveIndex()) {
+				success = false;
+			}
 		}
+		if (success && !partitions.empty() && !_index.empty()) {
+			saveMetadata();
+		}
+		return success;
 	}
 
+private:
 	bool importLegacy(QByteArray revisions, QByteArray hidden) {
 		struct Reference {
 			FullMsgId id;
@@ -862,7 +898,7 @@ private:
 				metadata.revisionPartition = partition;
 				metadata.versionsCount = versions;
 				metadata.deletedDate = deleted;
-				if (!Expired(metadata, now)) {
+				if (!ExpiredRevision(metadata, now)) {
 					updates.emplace_back(reference.id, metadata);
 					entries.emplace_back(reference.id, std::move(entry));
 				}
@@ -979,7 +1015,10 @@ struct Store::Private {
 	MetadataMap metadata;
 	base::flat_map<FullMsgId, uint64> generations;
 	rpl::event_stream<std::vector<FullMsgId>> changes;
+	rpl::event_stream<std::vector<FullMsgId>> purged;
 	crl::object_on_thread<Worker> worker;
+	base::Timer timer;
+	int retentionHours = kDefaultRetention;
 	uint64 generation = 0;
 };
 
@@ -988,7 +1027,8 @@ Store::Store(
 		MTP::AuthKeyPtr localKey,
 		QByteArray legacyRevisions,
 		QByteArray legacyHidden,
-		Fn<void()> migrated)
+		Fn<void()> migrated,
+		int retentionHours)
 : _private(std::make_unique<Private>(path, localKey, Read(path, localKey))) {
 	_private->worker.with([
 		weak = base::make_weak(this),
@@ -1008,6 +1048,65 @@ Store::Store(
 				that->initialized(
 					std::move(metadata),
 					imported ? std::move(migrated) : nullptr);
+			}
+		});
+	});
+	setRetention(retentionHours);
+	_private->timer.setCallback([=] { prune(false); });
+	_private->timer.callEach(60 * 60 * crl::time(1000));
+}
+
+void Store::setRetention(int hours) {
+	_private->retentionHours = hours;
+	prune(false);
+}
+
+void Store::clearDeleted(Fn<void(bool)> done) {
+	prune(true, std::move(done));
+}
+
+rpl::producer<std::vector<FullMsgId>> Store::purged() const {
+	return _private->purged.events();
+}
+
+void Store::prune(bool all, Fn<void(bool)> done) {
+	const auto generation = _private->generation;
+	const auto cutoff = DeletedCutoff(
+		base::unixtime::now(),
+		_private->retentionHours);
+	_private->worker.with([
+		weak = base::make_weak(this),
+		generation,
+		cutoff,
+		all,
+		done = std::move(done)
+	](Worker &worker) mutable {
+		auto ids = std::vector<FullMsgId>();
+		const auto success = worker.prune(cutoff, all, ids);
+		crl::on_main([=, ids = std::move(ids), done = std::move(done)]() mutable {
+			const auto that = weak.get();
+			if (!that) {
+				return;
+			}
+			auto &state = *that->_private;
+			std::erase_if(ids, [&](FullMsgId id) {
+				const auto i = state.generations.find(id);
+				if (i != state.generations.end() && i->second > generation) {
+					return true;
+				}
+				state.generations.remove(id);
+				if (const auto hidden = state.metadata[id].hiddenPartition) {
+					state.metadata[id] = Metadata{ .hiddenPartition = hidden };
+				} else {
+					state.metadata.remove(id);
+				}
+				return false;
+			});
+			if (!ids.empty()) {
+				state.purged.fire(std::move(ids));
+			}
+			if (done) {
+				done(success);
 			}
 		});
 	});
@@ -1044,7 +1143,7 @@ Metadata Store::metadata(FullMsgId id) const {
 		return {};
 	}
 	auto result = i->second;
-	if (Expired(result, base::unixtime::now())) {
+	if (ExpiredRevision(result, base::unixtime::now())) {
 		result.revisionPartition = result.versionsCount = result.deletedDate = 0;
 	}
 	return result;

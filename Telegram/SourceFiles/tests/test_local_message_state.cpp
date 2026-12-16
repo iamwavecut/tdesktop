@@ -379,6 +379,47 @@ void TestDeletedRetentionPreservesHiddenState() {
 		"retention removed unrelated hidden state or retained expired history");
 }
 
+void TestRetentionAndClearAcrossChats() {
+	const auto now = base::unixtime::now();
+	Require(DeletedCutoff(now, 1) == now - 3600, "wrong hourly cutoff");
+	Require(DeletedCutoff(now, 0) == now - 7 * kSecondsInDay,
+		"invalid preference did not fall back to a week");
+	const auto march = QDateTime(QDate(2024, 3, 31), QTime(), Qt::UTC);
+	const auto feb = QDateTime(QDate(2024, 2, 29), QTime(), Qt::UTC);
+	Require(DeletedCutoff(march.toSecsSinceEpoch(), 30 * 24)
+		== feb.toSecsSinceEpoch(), "calendar month cutoff is incorrect");
+	const auto directory = QTemporaryDir();
+	const auto path = directory.path() + u"/"_q;
+	const auto key = TestKey();
+	const auto first = FullMsgId(EditedId().peer, MsgId(100));
+	const auto other = FullMsgId(peerFromUser(UserId(1002)), MsgId(100));
+	const auto recent = FullMsgId(other.peer, MsgId(101));
+	{
+		auto store = Store(path, key);
+		store.record(EditedId(), Version(u"a"_q, now), Version(u"b"_q, now));
+		store.hide(HiddenId(), now);
+		store.markDeleted(first, Version(u"expired"_q, now), now - 3600);
+		store.markDeleted(other, Version(u"recent"_q, now), now);
+		store.setRetention(1);
+		Require(Load(store, first)->versions.empty(), "hourly purge missed cutoff");
+		Require(store.metadata(other).deletedDate == now, "removed a recent copy");
+		store.markDeleted(first, Version(u"new"_q, now), now);
+		auto success = false;
+		store.clearDeleted([&](bool ok) { success = ok; });
+		store.markDeleted(recent, Version(u"later"_q, now), now);
+		Require(Load(store, recent)->deletedDate == now && success,
+			"clear failed or removed a subsequent deletion");
+		Require(!store.metadata(first).deletedDate && !store.metadata(other).deletedDate,
+			"clear missed a chat");
+	}
+	auto store = Store(path, key);
+	Require(Load(store, first)->versions.empty() && Load(store, other)->versions.empty(),
+		"cleared copies returned after restart");
+	Require(Load(store, EditedId())->versions.size() == 2
+		&& store.metadata(HiddenId()).hiddenPartition,
+		"clear affected unrelated edits or local hides");
+}
+
 void TestMissingIndexAndIncompletePartitionArePreserved() {
 	for (const auto missingIndex : { false, true }) {
 		const auto directory = QTemporaryDir();
@@ -420,6 +461,7 @@ int main(int argc, char *argv[]) {
 	TestLegacyMigrationPreservesHistoryAndAcknowledgesDurability();
 	TestFailedMigrationKeepsLegacySource();
 	TestDeletedRetentionPreservesHiddenState();
+	TestRetentionAndClearAcrossChats();
 	TestMissingIndexAndIncompletePartitionArePreserved();
 	std::cout << "local message state tests passed\n";
 	return 0;

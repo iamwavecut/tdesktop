@@ -52,6 +52,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/file_utilities.h"
 #include "forkgram/link_replacements.h"
 #include "forkgram/link_replacements_box.h"
+#include "forkgram/local_message_state.h"
+#include "main/main_account.h"
+#include "storage/storage_account.h"
 #include "lang/lang_keys.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
@@ -399,246 +402,6 @@ void TextValueBox::prepare() {
 	setDimensions(st::boxWidth, content->height());
 }
 
-struct LinkRewriteGroup {
-	std::vector<QString> sources;
-	QString target;
-};
-
-[[nodiscard]] QString LinkRewriteSourcesText(
-		const std::vector<QString> &sources) {
-	auto result = QStringList();
-	result.reserve(sources.size());
-	for (const auto &source : sources) {
-		result.push_back(source);
-	}
-	return result.join(QChar(u'\n'));
-}
-
-[[nodiscard]] std::vector<LinkRewriteGroup> GroupLinkRewrites(
-		const std::vector<Core::LinkRewriteRule> &rules) {
-	auto result = std::vector<LinkRewriteGroup>();
-	for (const auto &rule : rules) {
-		const auto i = ranges::find(result, rule.targetHost, &LinkRewriteGroup::target);
-		if (i == end(result)) {
-			result.push_back({ { rule.sourceHost }, rule.targetHost });
-		} else if (!ranges::contains(i->sources, rule.sourceHost)) {
-			i->sources.push_back(rule.sourceHost);
-		}
-	}
-	return result;
-}
-
-class LinkRewriteRulesBox final : public Ui::BoxContent, public base::has_weak_ptr {
-public:
-	LinkRewriteRulesBox(QWidget*, Fn<void()> saved);
-
-	void setInnerFocus() override;
-
-protected:
-	void prepare() override;
-
-private:
-	struct GroupState {
-		QPointer<Ui::InputField> sources;
-		QPointer<Ui::InputField> target;
-	};
-
-	[[nodiscard]] std::vector<LinkRewriteGroup> collectGroups() const;
-	void rebuildGroups(std::vector<LinkRewriteGroup> groups, int focusIndex);
-	void save();
-
-	QPointer<Ui::VerticalLayout> _groupsWrap;
-	std::vector<GroupState> _groups;
-	Fn<void()> _saved;
-	Fn<void()> _setInnerFocus;
-};
-
-LinkRewriteRulesBox::LinkRewriteRulesBox(QWidget*, Fn<void()> saved)
-: _saved(std::move(saved)) {
-}
-
-void LinkRewriteRulesBox::setInnerFocus() {
-	if (_setInnerFocus) {
-		_setInnerFocus();
-	}
-}
-
-std::vector<LinkRewriteGroup> LinkRewriteRulesBox::collectGroups() const {
-	auto result = std::vector<LinkRewriteGroup>();
-	result.reserve(_groups.size());
-	for (const auto &[sources, target] : _groups) {
-		auto values = std::vector<QString>();
-		if (sources) {
-			for (auto value : sources->getLastText().split(
-					QChar(u'\n'),
-					Qt::SkipEmptyParts)) {
-				values.push_back(value.trimmed());
-			}
-		}
-		result.push_back({
-			.sources = std::move(values),
-			.target = target ? target->getLastText() : QString(),
-		});
-	}
-	return result;
-}
-
-void LinkRewriteRulesBox::rebuildGroups(
-		std::vector<LinkRewriteGroup> groups,
-		int focusIndex) {
-	_groups.clear();
-	while (_groupsWrap->count()) {
-		delete _groupsWrap->widgetAt(0);
-	}
-	for (auto i = 0, count = int(groups.size()); i != count; ++i) {
-		const auto wrap = _groupsWrap->add(object_ptr<Ui::VerticalLayout>(
-			_groupsWrap));
-		Ui::AddSubsectionTitle(
-			wrap,
-			rpl::single(u"Rewrite %1"_q.arg(i + 1)));
-		const auto sources = wrap->add(
-			object_ptr<Ui::InputField>(
-				wrap,
-				st::defaultInputField,
-				Ui::InputField::Mode::MultiLine,
-				rpl::single(u"Source URL prefixes — one per line"_q),
-				LinkRewriteSourcesText(groups[i].sources)),
-			st::markdownLinkFieldPadding);
-		sources->setMinHeight(st::defaultInputField.heightMin * 2);
-		sources->setMaxHeight(st::defaultInputField.heightMin * 4);
-		const auto target = wrap->add(
-			object_ptr<Ui::InputField>(
-				wrap,
-				st::defaultInputField,
-				rpl::single(u"Replacement URL prefix"_q),
-				groups[i].target),
-			st::markdownLinkFieldPadding);
-		AddButtonWithIcon(
-			wrap,
-			rpl::single(u"Remove rewrite"_q),
-			st::settingsAttentionButtonWithIcon,
-			{ &st::menuIconDeleteAttention })->setClickedCallback([=] {
-			auto current = collectGroups();
-			if (i >= 0 && i < int(current.size())) {
-				current.erase(begin(current) + i);
-			}
-			rebuildGroups(std::move(current), std::max(0, i - 1));
-		});
-		Ui::AddSkip(wrap);
-		Ui::AddDivider(wrap);
-		Ui::AddSkip(wrap);
-		_groups.push_back({ sources, target });
-	}
-	if (!_groups.empty()) {
-		_setInnerFocus = [=] {
-			const auto index = std::clamp(focusIndex, 0, int(_groups.size()) - 1);
-			if (const auto input = _groups[index].sources.data()) {
-				input->setFocusFast();
-			}
-		};
-	} else {
-		_setInnerFocus = nullptr;
-	}
-	_groupsWrap->resizeToWidth(width());
-}
-
-void LinkRewriteRulesBox::save() {
-	auto raw = collectGroups();
-	auto rules = std::vector<Core::LinkRewriteRule>();
-	auto sourceErrors = std::vector<int>();
-	auto targetErrors = std::vector<int>();
-	auto sourceTargets = QHash<QString, QString>();
-	for (auto i = 0, count = int(raw.size()); i != count; ++i) {
-		auto target = Core::NormalizeLinkRewritePrefix(
-			raw[i].target);
-		if (raw[i].sources.empty() && raw[i].target.trimmed().isEmpty()) {
-			continue;
-		}
-		if (raw[i].sources.empty()) {
-			sourceErrors.push_back(i);
-		}
-		if (target.isEmpty()) {
-			targetErrors.push_back(i);
-		}
-		for (const auto &value : raw[i].sources) {
-			auto source = Core::NormalizeLinkRewritePrefix(value);
-			if (source.isEmpty()) {
-				sourceErrors.push_back(i);
-				continue;
-			}
-			const auto existing = sourceTargets.constFind(source);
-			if (existing != sourceTargets.cend()) {
-				if (*existing != target) {
-					sourceErrors.push_back(i);
-				}
-				continue;
-			}
-			sourceTargets.insert(source, target);
-			if (!target.isEmpty()) {
-				rules.push_back({ std::move(source), target });
-			}
-		}
-	}
-	if (!sourceErrors.empty() || !targetErrors.empty()) {
-		for (const auto index : sourceErrors) {
-			if (index >= 0 && index < int(_groups.size())) {
-				if (const auto input = _groups[index].sources.data()) {
-					input->showError();
-				}
-			}
-		}
-		for (const auto index : targetErrors) {
-			if (index >= 0 && index < int(_groups.size())) {
-				if (const auto input = _groups[index].target.data()) {
-					input->showError();
-				}
-			}
-		}
-		return;
-	}
-	Core::App().settings().fork().setLinkRewrites(std::move(rules));
-	Core::App().saveSettings();
-	if (_saved) {
-		_saved();
-	}
-	closeBox();
-}
-
-void LinkRewriteRulesBox::prepare() {
-	auto contentOwned = object_ptr<Ui::VerticalLayout>(this);
-	const auto content = contentOwned.data();
-	Ui::AddDividerText(
-		content,
-		rpl::single(
-			u"Enter hosts or host/path prefixes without http://. "
-			u"The unmatched path, query and fragment are preserved."_q));
-	_groupsWrap = content->add(object_ptr<Ui::VerticalLayout>(content));
-	rebuildGroups(GroupLinkRewrites(
-		Core::App().settings().fork().linkRewrites()), 0);
-	AddButtonWithIcon(
-		content,
-		rpl::single(u"Add rewrite"_q),
-		st::settingsButtonActive,
-		{ &st::settingsIconAdd, IconType::Round, &st::windowBgActive }
-	)->setClickedCallback([=] {
-		auto groups = collectGroups();
-		groups.push_back({});
-		rebuildGroups(std::move(groups), _groups.size());
-		setInnerFocus();
-	});
-
-	setTitle(u"Link rewrites"_q);
-	addButton(tr::lng_settings_save(), [=] {
-		save();
-	});
-	addButton(tr::lng_cancel(), [=] {
-		closeBox();
-	});
-	content->resizeToWidth(st::boxWideWidth);
-	setInnerWidget(std::move(contentOwned));
-	setDimensions(st::boxWideWidth, st::boxMaxListHeight, true);
-}
-
 [[nodiscard]] bool InvalidSummaryApiBaseUrl(QString value) {
 	const auto validated = qthelp::validate_url(value.trimmed());
 	if (validated.isEmpty()) {
@@ -761,17 +524,6 @@ private:
 	QPointer<Ui::InputField> _model;
 	Fn<void()> _saved;
 };
-
-[[nodiscard]] QString LinkRewriteRulesLabel() {
-	const auto count = GroupLinkRewrites(
-		Core::App().settings().fork().linkRewrites()).size();
-	if (!count) {
-		return u"Disabled"_q;
-	}
-	return (count == 1)
-		? u"1 rewrite"_q
-		: u"%1 rewrites"_q.arg(count);
-}
 
 //////
 
@@ -1213,6 +965,94 @@ protected:
 	}
 };
 
+[[nodiscard]] QString DeletedRetentionLabel(int hours) {
+	if (hours < 24) {
+		return tr::lng_settings_ttl_after_hours(tr::now, lt_count, hours);
+	} else if (hours < 7 * 24) {
+		return tr::lng_settings_ttl_after_days(tr::now, lt_count, hours / 24);
+	} else if (hours == 7 * 24) {
+		return tr::lng_settings_ttl_after_weeks(tr::now, lt_count, 1);
+	} else if (hours == 365 * 24) {
+		return tr::lng_settings_ttl_after_years(tr::now, lt_count, 1);
+	}
+	return tr::lng_settings_ttl_after_months(tr::now, lt_count, hours / (30 * 24));
+}
+
+void BuildDeletedSettings(SectionBuilder &builder) {
+	using namespace Forkgram::LocalMessageState;
+
+	const auto controller = builder.controller();
+	const auto saved = Core::App().settings().readPref<int>(
+		kRetentionKey,
+		kDefaultRetention);
+	const auto hours = std::make_shared<rpl::variable<int>>(
+		ranges::contains(kRetentionHours, saved) ? saved : kDefaultRetention);
+	builder.addSubsectionTitle(tr::lng_fork_deleted());
+	builder.addButton({
+		.id = u"fork/deleted/retention"_q,
+		.title = tr::lng_fork_keep_deleted(),
+		.st = &st::settingsButton,
+		.icon = { &st::menuIconTimer },
+		.label = hours->value() | rpl::map(DeletedRetentionLabel),
+		.onClick = [=] {
+			controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+				auto options = std::vector<QString>();
+				for (const auto value : kRetentionHours) {
+					options.push_back(DeletedRetentionLabel(value));
+				}
+				SingleChoiceBox(box, {
+					.title = tr::lng_fork_keep_deleted(),
+					.options = options,
+					.initialSelection = int(ranges::find(
+						kRetentionHours,
+						hours->current()) - kRetentionHours.begin()),
+					.callback = [=](int index) {
+						const auto value = kRetentionHours[index];
+						*hours = value;
+						Core::App().settings().writePref<int>(kRetentionKey, value);
+						Core::App().saveSettings();
+						for (const auto &[i, account] : Core::App().domain().accounts()) {
+							if (account->sessionExists()) {
+								account->local().forkLocalMessageState().setRetention(value);
+							}
+						}
+					},
+				});
+			}));
+		},
+		.keywords = { u"deleted"_q, u"retention"_q },
+	});
+	builder.addButton({
+		.id = u"fork/deleted/clear"_q,
+		.title = tr::lng_fork_clear_deleted(),
+		.st = &st::settingsButton,
+		.icon = { &st::menuIconDelete },
+		.onClick = [=] {
+			controller->show(Ui::MakeConfirmBox({
+				.text = tr::lng_fork_clear_deleted_sure(),
+				.confirmed = crl::guard(controller, [=] {
+					for (const auto &[i, account] : Core::App().domain().accounts()) {
+						if (account->sessionExists()) {
+							account->local().forkLocalMessageState().clearDeleted(
+								crl::guard(controller, [=](bool success) {
+									if (!success) {
+										controller->showToast(tr::lng_fork_clear_deleted_error(tr::now));
+									}
+								}));
+						}
+					}
+				}),
+				.confirmText = tr::lng_clear_deleted_messages_confirm(),
+				.confirmStyle = &st::attentionBoxButton,
+			}));
+		},
+		.keywords = { u"deleted"_q, u"clear"_q },
+	});
+	builder.addSkip();
+	builder.addDividerText(tr::lng_fork_keep_deleted_about());
+	builder.addSkip();
+}
+
 void BuildForkSectionContent(SectionBuilder &builder) {
 	const auto controller = builder.controller();
 	struct State {
@@ -1220,7 +1060,6 @@ void BuildForkSectionContent(SectionBuilder &builder) {
 	};
 	struct SummaryLabels {
 		rpl::variable<QString> summarization = SummaryOverviewText();
-		rpl::variable<QString> linkRewrites = LinkRewriteRulesLabel();
 	};
 	const auto summaryLabels = std::make_shared<SummaryLabels>();
 
@@ -1515,6 +1354,9 @@ void BuildForkSectionContent(SectionBuilder &builder) {
 			u"replace"_q,
 			u"paste"_q,
 			u"regex"_q,
+			u"rewrite"_q,
+			u"domain"_q,
+			u"prefix"_q,
 		},
 	});
 
@@ -1613,6 +1455,7 @@ void BuildForkSectionContent(SectionBuilder &builder) {
 	builder.addDivider();
 	builder.addSkip();
 
+	BuildDeletedSettings(builder);
 	builder.addSubsectionTitle(rpl::single(u"Integrations"_q));
 	builder.addButton({
 		.id = u"fork/mcp"_q,
@@ -1652,33 +1495,6 @@ void BuildForkSectionContent(SectionBuilder &builder) {
 			u"model"_q,
 			u"llm"_q,
 			u"openai"_q,
-		},
-	});
-
-	builder.addButton({
-		.id = u"fork/link_rewrites/manage"_q,
-		.title = rpl::single(u"Link rewrites"_q),
-		.st = &st::settingsButton,
-		.icon = { &st::menuIconAddress },
-		.label = summaryLabels->linkRewrites.value(
-		) | rpl::map([](QString value) { return value + u"  ›"_q; }),
-		.onClick = [=] {
-			controller->show(Box<LinkRewriteRulesBox>([=] {
-				summaryLabels->linkRewrites = LinkRewriteRulesLabel();
-			}));
-		},
-		.keywords = {
-			u"link"_q,
-			u"rewrite"_q,
-			u"rule"_q,
-			u"domain"_q,
-			u"host"_q,
-			u"path"_q,
-			u"prefix"_q,
-			u"www"_q,
-			u"fixupx"_q,
-			u"instagram"_q,
-			u"x.com"_q,
 		},
 	});
 
