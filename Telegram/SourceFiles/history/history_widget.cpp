@@ -22,6 +22,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_news_feed.h"
 #include "api/api_report.h"
 #include "api/api_send_progress.h"
+#include "api/api_sending.h"
+#include "api/api_suggest_post.h"
 #include "api/api_unread_summaries.h"
 #include "api/api_unread_things.h"
 #include "apiwrap.h"

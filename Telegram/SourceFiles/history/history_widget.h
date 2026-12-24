@@ -432,7 +432,7 @@ private:
 
 	void checkSuggestToGigagroup();
 	void syncUnreadSummaryState(bool allowAutoScroll);
-	void processReply();
+	void processReply(bool passive = false);
 	void setReplyFieldsFromProcessing();
 
 	void initTabbedSelector();

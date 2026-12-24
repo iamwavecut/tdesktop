@@ -473,6 +473,15 @@ private:
 	rpl::lifetime _lifetime;
 };
 
+[[nodiscard]] bool HasCustomEmojiTag(const TextWithTags::Tag &tag) {
+	for (const auto &part : TextUtilities::SplitTags(tag.id)) {
+		if (Ui::InputField::IsCustomEmojiLink(part)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void EditLinkBox(
 		not_null<Ui::GenericBox*> box,
 		std::shared_ptr<Main::SessionShow> show,
