@@ -244,7 +244,7 @@ private:
 		Api::SendOptions options) const;
 	[[nodiscard]] bool showSendMessageError(
 		const TextWithTags &textWithTags) const;
-	void send();
+	void sendScheduled(Api::SendOptions initialOptions);
 	void send(Api::SendOptions options);
 	void sendTextWithTags(
 		TextWithTags textWithTags,

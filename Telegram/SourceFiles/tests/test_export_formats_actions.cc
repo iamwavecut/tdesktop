@@ -1876,6 +1876,25 @@ template <typename Type, typename Value, typename Expected>
 	};
 }
 
+[[nodiscard]] std::vector<ActionRow> BotInviteActionRows() {
+	return {
+		{
+			.id = 80,
+			.name = "botInvite",
+			.type = mtpc_messageActionBotInvite,
+			.action = [] {
+				return MTP_messageActionBotInvite(MTP_long(kBobId));
+			},
+			.alternative = Alternative<ActionBotInvite>(),
+			.json = R"("id": 80, "date": "2023-12-31T04:20:00",
+				"date_unixtime": "1703985600", "action": "bot_invite",
+				"inviter": "Bob \"Quoted\" O'Example")",
+			.html = "Alice Example was invited by "
+				"Bob &quot;Quoted&quot; O&apos;Example",
+		},
+	};
+}
+
 } // namespace
 
 MTPPhoto PhotoFixture(
@@ -1923,6 +1942,7 @@ std::vector<ActionRow> ActionRows() {
 		&OwnershipActionRows,
 		&WalletActionRows,
 		&GiftOfferActionRows,
+		&BotInviteActionRows,
 	};
 	auto result = std::vector<ActionRow>();
 	for (const auto family : families) {
