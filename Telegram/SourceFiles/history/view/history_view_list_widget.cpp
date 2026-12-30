@@ -437,7 +437,8 @@ void ListWidget::enumerateUserpics(Method method) {
 			return !view->hasPlainNameLine()
 				|| method(
 					view,
-					view->plainUserpicGeometry().translated(0, itemtop));
+					view->plainUserpicGeometry().translated(0, itemtop),
+					view->data()->isDeleted());
 		}
 
 		if (lowestAttachedItemTop < 0 && view->isAttachedToNext()) {
@@ -474,7 +475,12 @@ void ListWidget::enumerateUserpics(Method method) {
 
 			// Call the template callback function that was passed
 			// and return if it finished everything it needed.
-			if (!method(view, userpicBottom - st::msgPhotoSize, userpicDeleted)) {
+			const auto geometry = QRect(
+				st::historyPhotoLeft,
+				userpicBottom - st::msgPhotoSize,
+				st::msgPhotoSize,
+				st::msgPhotoSize);
+			if (!method(view, geometry, userpicDeleted)) {
 				return false;
 			}
 		}
@@ -3848,7 +3854,7 @@ void ListWidget::paintUserpics(
 	const auto session = &this->session();
 	enumerateUserpics([&](
 			not_null<Element*> view,
-			int userpicTop,
+			QRect geometry,
 			bool userpicDeleted) {
 		// stop the enumeration if the userpic is below the painted rect
 		if (geometry.y() >= clip.top() + clip.height()) {
@@ -3932,9 +3938,9 @@ ListWidget::VideoUserpic *ListWidget::validateVideoUserpic(
 		}
 		enumerateUserpics([&](
 				not_null<Element*> view,
-				int userpicTop,
+				QRect geometry,
 				bool) {
-			if (userpicTop >= _visibleBottom) {
+			if (geometry.y() >= _visibleBottom) {
 				return false;
 			}
 			if (rect::bottom(geometry) > _visibleTop) {
@@ -4752,7 +4758,7 @@ void ListWidget::showContextMenu(
 		return;
 	}
 
-	const auto link = ClickHandler::getActive();
+	const auto link = highlighted ? nullptr : ClickHandler::getActive();
 	if (controller()->showFrozenError()) {
 		return;
 	} else if (link
@@ -6125,36 +6131,23 @@ void ListWidget::mouseActionUpdate() {
 				: view->textState(itemPoint, request);
 			_overItemExact = session().data().message(dragState.itemId);
 			lnkhost = view;
-			if (!dragState.link
-				&& itemPoint.x() >= st::historyPhotoLeft
-				&& itemPoint.x() < st::historyPhotoLeft + st::msgPhotoSize) {
-				if (view->hasFromPhoto()) {
-					enumerateUserpics([&](
-							not_null<Element*> view,
-							int userpicTop,
-							bool) {
-						// stop enumeration if the userpic is below our point
-						if (userpicTop > point.y()) {
-							return false;
-						}
-
-						// stop enumeration if we've found a userpic under the cursor
-						if (point.y() >= userpicTop && point.y() < userpicTop + st::msgPhotoSize) {
-							dragState = TextState(nullptr, view->fromPhotoLink());
-							dragState.cursor = CursorState::FromPhoto;
-							dragStateUserpicItemId = view->data()->fullId();
-							_overItemExact = nullptr;
-							lnkhost = view;
-							return false;
-						}
-						return true;
-					});
+			const auto overUserpic = [&](not_null<Element*> view) {
+				dragState = TextState(nullptr, view->fromPhotoLink());
+				dragState.cursor = CursorState::FromPhoto;
+				dragStateUserpicItemId = view->data()->fullId();
+				_overItemExact = nullptr;
+				lnkhost = view;
+			};
+			if (!dragState.link && view->bubbleless()) {
+				if (view->hasPlainNameLine()
+					&& view->plainUserpicGeometry().contains(itemPoint)) {
+					overUserpic(view);
 				}
 			} else if (!dragState.link
 				&& itemPoint.x() >= st::historyPhotoLeft
 				&& itemPoint.x() < st::historyPhotoLeft + st::msgPhotoSize
 				&& view->hasFromPhoto()) {
-				enumerateUserpics([&](not_null<Element*> view, QRect geometry) {
+				enumerateUserpics([&](not_null<Element*> view, QRect geometry, bool) {
 					// stop enumeration if the userpic is below our point
 					if (geometry.y() > point.y()) {
 						return false;

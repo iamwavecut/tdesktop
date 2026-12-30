@@ -111,6 +111,7 @@ private:
 	void layout();
 	void layoutDateText();
 	void fitDateText();
+	[[nodiscard]] QString editLabel() const;
 	[[nodiscard]] QString dateText(bool compact) const;
 	void layoutViewsText();
 	void layoutRepliesText();
@@ -151,7 +152,13 @@ private:
 	int _effectMaxWidth = 0;
 	int _editedLabelLeft = 0;
 	int _editedLabelWidth = 0;
-	bool _authorElided = false;
+	QString _shownAuthor;
+	int _shownAuthorLimit = 0;
+	int _nameLineWidth = 0;
+	int _fullWidth = 0;
+	int _fullAuthorWidth = 0;
+	int _compactDateSaves = 0;
+	bool _compactDate = false;
 
 };
 

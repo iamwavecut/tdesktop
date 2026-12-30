@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_agent_providers.h"
 #include "api/api_ai_compose_styles.h"
+#include "api/api_archive.h"
 #include "api/api_unread_things.h"
 #include "api/api_updates.h"
 

@@ -1307,22 +1307,58 @@ void BottomInfo::layout() {
 	}
 }
 
-void BottomInfo::layoutDateText() {
-	if (!(_data.flags & Data::Flag::Edited)) {
-		_editedLink = nullptr;
+void BottomInfo::fitDateText() {
+	if (!_nameLineWidth) {
+		return;
 	}
-	const auto editedLabel = (_data.flags & Data::Flag::Edited)
+	const auto authorMaxWidth = st::nameLineSignatureMaxWidth;
+	const auto useful = std::min(_fullAuthorWidth, authorMaxWidth / 2);
+	const auto authorLeft = [&](bool compact) {
+		const auto width = _fullWidth - (compact ? _compactDateSaves : 0);
+		return _fullAuthorWidth - std::max(width - _nameLineWidth, 0);
+	};
+	const auto compact = (_compactDateSaves > 0)
+		&& (authorLeft(false) < useful);
+	const auto left = authorLeft(compact);
+	const auto limit = (left == _fullAuthorWidth)
+		? authorMaxWidth
+		: (left < useful)
+		? 0
+		: left;
+	const auto author = (_shownAuthorLimit == limit)
+		? _shownAuthor
+		: ElideAuthor(_data.author, limit);
+	_shownAuthorLimit = limit;
+	if (_compactDate != compact || _shownAuthor != author) {
+		_compactDate = compact;
+		_shownAuthor = author;
+		layoutDateText();
+		initDimensions();
+	}
+}
+
+QString BottomInfo::editLabel() const {
+	return (_data.flags & Data::Flag::Edited)
 		? (tr::lng_edited(tr::now)
 			+ (_data.editCount
 				? (u" "_q + QString::number(_data.editCount))
 				: QString()))
 		: QString();
-	const auto leading = !editedLabel.isEmpty()
-		? editedLabel
+}
+
+QString BottomInfo::dateText(bool compact) const {
+	const auto editedPrimary = _data.showsEditedDate();
+	if (editedPrimary && !compact && !(_data.flags & Data::Flag::Edited)) {
+		return FormatEditedDate(_data.date, _data.editedDate);
+	}
+	const auto mark = (_data.flags & Data::Flag::Edited)
+		? (editLabel() + ' ')
+		: (_data.flags & Data::Flag::Updated)
+		? (tr::lng_ephemeral_updated(tr::now) + ' ')
 		: (_data.flags & Data::Flag::EstimateDate)
-		? tr::lng_approximate(tr::now)
+		? (tr::lng_approximate(tr::now) + ' ')
 		: _data.scheduleRepeatPeriod
-		? SchedulePeriodText(_data.scheduleRepeatPeriod)
+		? (SchedulePeriodText(_data.scheduleRepeatPeriod) + ' ')
 		: QString();
 	const auto &shown = editedPrimary ? _data.editedDate : _data.date;
 	return mark + ((_data.showsLongDate() && !compact)
@@ -1331,11 +1367,13 @@ void BottomInfo::layoutDateText() {
 }
 
 void BottomInfo::layoutDateText() {
+	if (!(_data.flags & Data::Flag::Edited)) {
+		_editedLink = nullptr;
+	}
+	const auto editedLabel = editLabel();
 	const auto author = _data.author;
 	const auto prefix = !author.isEmpty() ? u", "_q : QString();
-	const auto published = (_data.flags & Data::Flag::ForwardedDate)
-		? Ui::FormatDateTimeSavedFrom(_data.date)
-		: QLocale().toString(_data.date.time(), QLocale::ShortFormat);
+	const auto date = dateText(_compactDate);
 	const auto deletedLabel = _data.deletedDate
 		? tr::lng_message_deleted(tr::now)
 		: QString();
@@ -1345,19 +1383,13 @@ void BottomInfo::layoutDateText() {
 			+ u" "_q
 			+ RevisionDate(_data.deletedDate))
 		: QString();
-	const auto date = (leading.isEmpty() ? QString() : (leading + ' '))
-		+ published;
 	const auto afterAuthor = prefix + date;
-	const auto deletedWidth = st::msgDateFont->width(deleted);
-	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor)
-		+ deletedWidth;
-	const auto authorWidth = st::msgDateFont->width(author);
-	const auto maxWidth = st::maxSignatureSize;
-	_authorElided = !author.isEmpty()
-		&& (authorWidth + afterAuthorWidth > maxWidth);
-	const auto name = _authorElided
-		? st::msgDateFont->elided(author, maxWidth - afterAuthorWidth)
-		: author;
+	if (!(_data.flags & Data::Flag::NameLine)) {
+		_shownAuthor = ElideAuthor(
+			author,
+			st::maxSignatureSize - st::msgDateFont->width(afterAuthor + deleted));
+	}
+	const auto name = _shownAuthor;
 	_editedLabelWidth = editedLabel.isEmpty()
 		? 0
 		: st::msgDateFont->width(editedLabel);

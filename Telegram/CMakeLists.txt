@@ -189,6 +189,8 @@ PRIVATE
     api/message_share_preparation.h
     api/message_share_send.cpp
     api/message_share_send.h
+    api/api_archive.cpp
+    api/api_archive.h
     api/api_as_copy.cpp
     api/api_as_copy.h
     api/api_attached_stickers.cpp
@@ -837,8 +839,6 @@ PRIVATE
     core/deep_links/deep_links_settings.cpp
     core/deep_links/deep_links_settings.h
     core/deep_links/deep_links_types.h
-    core/external_control.cpp
-    core/external_control.h
     core/mcp/mcp_access_policy.cpp
     core/mcp/mcp_access_policy.h
     core/mcp/mcp_dispatcher.cpp

@@ -100,6 +100,7 @@ PreparedRequest PrepareRequest(const SendRequest &request) {
 			replyTo,
 			first.media,
 			MTP_string(first.text),
+			MTPVector<MTPTranscriptionTimestamp>(),
 			randoms.front(),
 			MTPReplyMarkup(),
 			entities,

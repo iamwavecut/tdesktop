@@ -1868,7 +1868,7 @@ void Service::registerTools() {
 							u"Telegram rejected the message edit."_q));
 					}
 				},
-				item->media() && item->media()->hasSpoiler());
+				{ .spoilered = item->media() && item->media()->hasSpoiler() });
 			SetApiCancellation(sessionWeak, state);
 			cancellation->setHandler([=] {
 				if (state->finished) {
