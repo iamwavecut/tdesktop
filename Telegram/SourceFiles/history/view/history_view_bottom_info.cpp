@@ -710,6 +710,20 @@ void MessageRevisionsBox(
 		}));
 }
 
+[[nodiscard]] QString FormatEditedDate(QDateTime sent, QDateTime edited) {
+	const auto today = QDateTime::currentDateTime().date();
+	const auto time = QLocale().toString(edited.time(), QLocale::ShortFormat);
+	if (sent.date() == today && edited.date() == today) {
+		return tr::lng_edited_at(tr::now, lt_time, time);
+	}
+	return tr::lng_edited_on(
+		tr::now,
+		lt_date,
+		langDayOfMonthShort(edited.date()),
+		lt_time,
+		time);
+}
+
 [[nodiscard]] QString ElideAuthor(const QString &author, int width) {
 	return (!author.isEmpty() && st::msgDateFont->width(author) > width)
 		? st::msgDateFont->elided(author, width)
